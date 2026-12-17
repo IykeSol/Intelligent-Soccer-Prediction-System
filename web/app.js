@@ -1,4 +1,5 @@
 import { lineupFeatures, lineupMetrics, predict } from "./model.js";
+import { badge, makePicker } from "./picker.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -50,13 +51,46 @@ async function initPredict() {
   sel.innerHTML = S.meta.competitions.map((c) => `<option value="${c.slug}">${c.icon} ${esc(c.name)}</option>`).join("");
   sel.value = S.meta.competitions.find((c) => c.name === "Premier League")?.slug || S.meta.competitions[0].slug;
   sel.onchange = () => setComp(sel.value);
+  const BIG5 = ["Premier League", "La Liga", "Bundesliga", "Serie A", "Ligue 1"];
+  S.pickers = {
+    comp: makePicker(sel, { variant: "comp", label: "Competition", placeholder: "Search competitions…", item: (v) => {
+      const c = S.meta.competitions.find((x) => x.slug === v);
+      if (!c) return null;
+      return { title: c.name, sub: `${c.teams} teams${c.lineups ? " · line-ups" : ""}`, lead: `<span class="comp-ico">${c.icon}</span>`,
+        group: c.kind === "europe" ? "European cups" : BIG5.includes(c.name) ? "Top 5 leagues" : "More leagues" };
+    } }),
+    home: makePicker($("#homeSelect"), { variant: "team", label: "Home", placeholder: "Search teams…", item: teamItem }),
+    away: makePicker($("#awaySelect"), { variant: "team", label: "Away", placeholder: "Search teams…", item: teamItem }),
+  };
   $("#swapBtn").onclick = () => {
     const h = $("#homeSelect").value;
     $("#homeSelect").value = $("#awaySelect").value;
     $("#awaySelect").value = h;
+    S.pickers.home.refresh();
+    S.pickers.away.refresh();
+    $("#swapBtn").classList.remove("spin");
+    void $("#swapBtn").offsetWidth;
+    $("#swapBtn").classList.add("spin");
   };
   $("#predictBtn").onclick = runPrediction;
   await setComp(sel.value);
+}
+
+function formDots(rows) {
+  return (rows || []).slice(0, 5).reverse().map((r) => {
+    const k = r.gf > r.ga ? "w" : r.gf === r.ga ? "d" : "l";
+    return `<i class="fd fd-${k}" title="${k === "w" ? "Win" : k === "d" ? "Draw" : "Loss"} ${r.gf}-${r.ga} vs ${esc(r.o)}"></i>`;
+  }).join("");
+}
+
+function teamItem(v) {
+  const comp = S.comp, t = comp?.teams[+v];
+  if (t === undefined) return null;
+  const info = comp.info[t];
+  const other = comp.kind === "europe" && info.league && info.league !== comp.name ? ` · ${esc(info.league)}` : "";
+  return { title: t, lead: badge(t, 36), keywords: info.league,
+    sub: `<span class="elo">Elo ${Math.round(info.elo)}</span>${other}`,
+    trail: `<span class="form-dots" aria-label="Last 5 results">${formDots(info.recent)}</span>` };
 }
 
 async function setComp(slug) {
@@ -65,6 +99,8 @@ async function setComp(slug) {
   $("#homeSelect").innerHTML = opts;
   $("#awaySelect").innerHTML = opts;
   $("#awaySelect").value = "1";
+  S.pickers?.home.refresh();
+  S.pickers?.away.refresh();
   $("#neutralWrap").classList.toggle("hidden", S.comp.kind !== "europe");
   $("#neutralBox").checked = false;
   $("#result").classList.add("hidden");

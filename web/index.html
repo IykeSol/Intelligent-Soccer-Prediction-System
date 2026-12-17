@@ -35,20 +35,20 @@
     <!-- PREDICT -->
     <section id="tab-predict" class="panel active">
       <div class="card picker">
-        <label class="field">
+        <div class="field">
           <span>Competition</span>
           <select id="compSelect"></select>
-        </label>
+        </div>
         <div class="teams-row">
-          <label class="field">
+          <div class="field">
             <span>Home</span>
             <select id="homeSelect"></select>
-          </label>
-          <button class="swap" id="swapBtn" title="Swap teams" aria-label="Swap home and away">⇄</button>
-          <label class="field">
+          </div>
+          <div class="vs-col"><span class="vs-txt">VS</span><button class="swap" id="swapBtn" title="Swap teams" aria-label="Swap home and away">⇄</button></div>
+          <div class="field">
             <span>Away</span>
             <select id="awaySelect"></select>
-          </label>
+          </div>
         </div>
         <div class="options-row">
           <label class="toggle hidden" id="neutralWrap"><input type="checkbox" id="neutralBox"><span>Neutral venue (final)</span></label>
