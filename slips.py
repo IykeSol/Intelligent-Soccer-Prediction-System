@@ -149,7 +149,7 @@ def best_slip(rows, target, style):
     fams = sorted(style["families"])
     bit = {f: 1 << i for i, f in enumerate(fams)}
     full = (1 << len(fams)) - 1
-    states = {(0, 0): (0.0, 0, ())}          # (bucket, family mask) -> (score, n_legs, choices)
+    states = {(0, 0): (0.0, 0, (), 0.0)}     # (bucket, family mask) -> (score, n_legs, choices, exact log-odds)
     floor = TARGET_MIN_PROB.get(target, MIN_PROB)
     for mi, row in enumerate(rows):
         legs = [(li, l) for li, l in enumerate(row["_legs"])
@@ -157,7 +157,7 @@ def best_slip(rows, target, style):
         if not legs:
             continue
         new = dict(states)
-        for (b, mask), (sc, n, ch) in states.items():
+        for (b, mask), (sc, n, ch, lo_sum) in states.items():
             if n >= MAX_LEGS:
                 continue
             for li, leg in legs:
@@ -165,13 +165,13 @@ def best_slip(rows, target, style):
                 if nb > cap:
                     continue
                 key = (nb, mask | bit[leg["family"]] if style["mix"] else 0)
-                cand = (sc + math.log(leg["prob"]), n + 1, ch + ((mi, li),))
+                cand = (sc + math.log(leg["prob"]), n + 1, ch + ((mi, li),), lo_sum + math.log(leg["odds"]))
                 if key not in new or cand[0] > new[key][0]:
                     new[key] = cand
         states = new
     best = None
     for (b, mask), st in states.items():
-        if st[1] and b * STEP >= lo - STEP / 2 and (not style["mix"] or mask == full) and \
+        if st[1] and lo - 1e-9 <= st[3] <= hi and (not style["mix"] or mask == full) and \
                 (best is None or st[0] > best[0]):
             best = st
     if best is None:
