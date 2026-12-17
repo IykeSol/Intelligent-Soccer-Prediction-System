@@ -277,6 +277,10 @@ function mdToHTML(md) {
     .replace(/\n{2,}/g, "<br><br>");
 }
 
+function squad(comp, t) {
+  return (comp.info[t]?.usual || []).map(([n]) => n).join(", ");
+}
+
 async function runAI(ctx) {
   const btn = $("#aiBtn"), out = $("#aiOut");
   btn.disabled = true;
@@ -290,9 +294,13 @@ async function runAI(ctx) {
       body: JSON.stringify({ home: ctx.home, away: ctx.away, competition: ctx.comp.name, H: p.H, D: p.D, A: p.A,
         lamH: p.lamH, lamA: p.lamA, over25: p.goals["over_2.5"], btts: p.goals.btts,
         homeLog: logText(ctx.comp.info[ctx.home].recent), awayLog: logText(ctx.comp.info[ctx.away].recent),
-        h2hLog: h2h, lineupNote: ctx.lineupNote }),
+        h2hLog: h2h, lineupNote: ctx.lineupNote, homeSquad: squad(ctx.comp, ctx.home), awaySquad: squad(ctx.comp, ctx.away) }),
     }).then((x) => x.json());
-    out.innerHTML = mdToHTML(r.text || "No answer.");
+    const src = (r.sources || []).filter((x) => /^https?:\/\//.test(x.uri))
+      .map((x) => `<a href="${esc(x.uri)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join(" · ");
+    const note = r.searched ? `<div class="note" style="margin-top:12px">🔎 Team news checked on Google today.${src ? ` Sources: ${src}` : ""}</div>`
+      : r.searched === false ? `<div class="note" style="margin-top:12px">Live search wasn't available, so this uses our data only (no manager names).</div>` : "";
+    out.innerHTML = mdToHTML(r.text || "No answer.") + note;
   } catch {
     out.innerHTML = `<div class="note">AI analysis unavailable right now.</div>`;
   }

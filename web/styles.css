@@ -209,3 +209,5 @@ select:focus, input:focus { border-color: var(--home); }
 .foot { color: var(--faint); font-size: 12px; padding-bottom: 32px; text-align: center; }
 .skeleton { height: 140px; border-radius: 20px; background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%); background-size: 200% 100%; animation: sh 1.2s infinite; }
 @keyframes sh { to { background-position: -200% 0; } }
+
+#aiOut .note a { color: var(--lime); }

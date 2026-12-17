@@ -92,6 +92,15 @@ if "league" not in bundle:
 state = load_state(os.path.getmtime("matches.csv"),
                    os.path.getmtime("lineups.csv") if os.path.exists("lineups.csv") else 0)
 report = bundle["report"]
+
+
+def squad(team):
+    try:
+        return ", ".join(n for n, _ in state.usual_xi(team))
+    except Exception:
+        return ""
+
+
 STRONG = {"league": strong_threshold(report["league"]), "europe": strong_threshold(report["europe"])}
 
 
@@ -136,19 +145,37 @@ def match_lines(matches, team):
     return "\n".join(lines)
 
 
-def gemini_analysis(home, away, pr, h_log, a_log, h2h_log, competition, lineup_note=""):
+def gemini_analysis(home, away, pr, h_log, a_log, h2h_log, competition, lineup_note="", home_squad="", away_squad=""):
+    """Gemini write-up. Its own memory is out of date (old managers, transfers), so it gets today's date,
+    our data and Google Search grounding for current team news; without search it may not name coaches."""
     key, model_name = gemini_config()
     if not key:
         return "ℹ️ Add your Gemini key to `.streamlit/secrets.toml` under `[google] gemini_api_key` to enable this."
-    try:
-        import google.generativeai as genai
-        genai.configure(api_key=key)
-        prompt = f"""You are a careful football analyst. Be honest about uncertainty; never promise wins.
+    today = pd.Timestamp.now().strftime("%Y-%m-%d")
+
+    def prompt(search):
+        if search:
+            rules = f"""- Your training memory about clubs is OUT OF DATE (managers, transfers, injuries change every season).
+- Use Google Search to check CURRENT team news for this match: the current head coach of each team,
+  injuries and suspensions, from sources published in the last 2 weeks before {today}.
+- Only name a coach or player if the data below or a recent search result confirms they are at the club NOW.
+  If you can't confirm something, leave it out. Never rely on memory for names."""
+        else:
+            rules = """- Your training memory about clubs is OUT OF DATE (managers, transfers, injuries change every season).
+- Do NOT name any coach or manager. Only name players listed in the data below.
+- Base the analysis only on the data below."""
+        return f"""You are a careful football analyst. Today's date is {today}. Be honest about uncertainty; never promise wins.
+
+RULES:
+{rules}
 
 MATCH: {home} (home) vs {away} (away) — {competition}
 STATISTICAL MODEL (trained on 36k+ matches across 22 competitions, roughly as accurate as bookmakers):
   Home win {pr['H']:.0%}, Draw {pr['D']:.0%}, Away win {pr['A']:.0%}
   Expected goals {pr['xg_h']:.2f} - {pr['xg_a']:.2f}; Over 2.5: {pr['goals']['over_2.5']:.0%}; BTTS: {pr['goals']['btts']:.0%}
+
+{home} current regular starters (from their latest line-ups): {home_squad or 'unknown'}
+{away} current regular starters (from their latest line-ups): {away_squad or 'unknown'}
 
 {home} last 5 (xG and shots on target included):
 {h_log}
@@ -157,12 +184,33 @@ STATISTICAL MODEL (trained on 36k+ matches across 22 competitions, roughly as ac
 Head-to-head:
 {h2h_log or 'none'}
 
-Team news / line-ups: {lineup_note or 'not known yet'}
+Confirmed line-ups for this match: {lineup_note or 'not announced yet'}
 
-Tasks: 1) Is either team over- or under-performing its xG (luck likely to turn)? 2) Key matchup factors.
+Tasks: 1) Is either team over- or under-performing its xG (luck likely to turn)? 2) Key matchup factors{', including current injuries/suspensions you found' if search else ''}.
 3) Which market looks most reliable given the numbers (1X2, double chance, over/under, BTTS) and why.
 Use markdown headings: ### The Deep Dive, ### Most Reliable Angle, ### Risks, ### Final Verdict (one sentence)."""
-        return genai.GenerativeModel(model_name).generate_content(prompt).text
+
+    def ask(search):
+        body = {"contents": [{"parts": [{"text": prompt(search)}]}]}
+        if search:
+            body["tools"] = [{"google_search": {}}]
+        r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
+                          headers={"x-goog-api-key": key}, json=body, timeout=90)
+        j = r.json()
+        cand = (j.get("candidates") or [{}])[0]
+        text = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", [])).strip()
+        if not r.ok or not text:
+            return None
+        if search:
+            srcs = [c["web"] for c in cand.get("groundingMetadata", {}).get("groundingChunks", []) if c.get("web", {}).get("uri")]
+            links = " · ".join(f"[{w.get('title', 'source')}]({w['uri']})" for w in srcs[:6])
+            text += "\n\n---\n🔎 *Team news checked on Google today.*" + (f" Sources: {links}" if links else "")
+        else:
+            text += "\n\n---\n*Live search wasn't available, so this uses our data only (no manager names).*"
+        return text
+
+    try:
+        return ask(True) or ask(False) or "⚠️ AI analysis unavailable right now. The model numbers above still work."
     except Exception as e:
         return f"⚠️ AI analysis unavailable ({e.__class__.__name__}). The model numbers above still work."
 
@@ -330,7 +378,8 @@ with tab_match:
                 st.info("No head-to-head history since 2016.")
         with t3:
             with st.spinner("Generating analyst report..."):
-                st.markdown(gemini_analysis(home_team, away_team, pr, h_log, a_log, h2h_log, league, lineup_note))
+                st.markdown(gemini_analysis(home_team, away_team, pr, h_log, a_log, h2h_log, league, lineup_note,
+                                             squad(home_team), squad(away_team)))
 
 def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None):
     pr = predict(h, a, kind, neutral)
