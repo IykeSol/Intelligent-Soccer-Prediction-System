@@ -218,8 +218,8 @@ select:focus, input:focus { border-color: var(--home); }
 .slip-chance { text-align: right; }
 .slip-chance b { display: block; font-size: 26px; font-weight: 800; }
 .slip-chance small { color: var(--muted); font-size: 12px; }
-.legs { display: grid; gap: 8px; margin: 8px 0 12px; }
-.leg { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px;
+.slip-legs { display: grid; gap: 8px; margin: 8px 0 12px; }
+.slip-leg { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px;
   border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); }
 .leg-pick { font-weight: 700; }
 .leg-odds { text-align: right; white-space: nowrap; }
@@ -316,3 +316,32 @@ select:focus, input:focus { border-color: var(--home); }
 .pick-pop.sheet .pick-opt { padding: 11px 10px; }
 @keyframes sheetUp { from { transform: translateY(30px); } to { transform: none; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- small phones & iPhone Safari ---------- */
+body { overflow-x: clip; }
+* { -webkit-tap-highlight-color: transparent; }
+.fx > *, .grid > *, .cmp-row > *, .verdict > * { min-width: 0; }
+.slip-leg > div:first-child { min-width: 0; }
+/* iOS zooms into any text box under 16px: keep them at 16px on phones */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+  .top-inner { flex-direction: column; align-items: stretch; gap: 10px; }
+  .tabs { width: 100%; }
+  .tab { flex: 1; padding: 8px 4px; font-size: 13.5px; text-align: center; }
+}
+@media (max-width: 360px) {
+  .wrap { padding: 0 10px; }
+  .card { padding: 14px; }
+  .teams-row { gap: 6px; }
+  .pick-team .pick-btn { padding: 28px 6px 10px; }
+  .pick-team .pick-btn .pick-title { font-size: 13px; }
+  .pick-sub { font-size: 11px; }
+  .vs-txt { display: none; }
+  .swap { width: 34px; height: 34px; font-size: 15px; }
+  .tab { font-size: 12.5px; }
+}
+/* iOS Safari only sends taps on "clickable" elements: make the dimmed backdrop clickable */
+.pick-pop.sheet { cursor: pointer; height: 100vh; height: 100dvh; }
+.pick-pop.sheet .pick-search, .pick-pop.sheet .pick-list { cursor: auto; }
+.pick-pop.sheet .pick-opt { cursor: pointer; }
+.pick-pop.sheet .pick-list { max-height: 68vh; max-height: 68dvh; -webkit-overflow-scrolling: touch; }

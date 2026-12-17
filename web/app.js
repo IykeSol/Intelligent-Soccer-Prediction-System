@@ -412,11 +412,11 @@ function slipCard(s) {
       <div class="slip-chance"><b>${pct(s.chance, s.chance < 0.1 ? 1 : 0)}</b><small>chance all win</small></div>
     </div>
     ${started ? `<div class="warn">Some of these games have already kicked off. The list refreshes every morning.</div>` : ""}
-    <div class="legs">${s.legs.map((l) => {
+    <div class="slip-legs">${s.legs.map((l) => {
       const k = l.kickoff ? new Date(l.kickoff).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
         : new Date(l.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
       const fam = { result: "Result", chance: "Double chance / handicap", goals: "Goals" }[l.family] || "";
-      return `<div class="leg"><div><div class="leg-pick">${esc(l.pick)}</div>
+      return `<div class="slip-leg"><div><div class="leg-pick">${esc(l.pick)}</div>
         <div class="note">${compMeta(l.comp)?.icon || "⚽"} ${esc(l.home)} v ${esc(l.away)} · ${esc(k)}${fam ? ` · <span class="fam fam-${l.family}">${fam}</span>` : ""}</div></div>
         <div class="leg-odds"><b>${l.odds.toFixed(2)}${l.estimated ? "*" : ""}</b><small>${pct(l.prob)}</small></div></div>`;
     }).join("")}</div>
