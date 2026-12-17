@@ -25,10 +25,14 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression, PoissonRegressor
 from sklearn.metrics import accuracy_score, log_loss
+from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from football_core import BIG5, Lineups, build_training_set, feature_names, load_matches, markets_from_matrix, score_matrix
+from scipy.optimize import minimize
+
+from football_core import (BIG5, Lineups, OverMarket, PooledMarket, build_training_set, feature_names, load_matches, market_inputs,
+                           markets_from_matrix, score_matrix)
 
 TEST_SEASONS = ["2025-2026", "2026-2027"]
 WARMUP_BEFORE = pd.Timestamp("2017-07-01")
@@ -67,6 +71,133 @@ def backtest(test, probs, classes):
     profit = np.where(won, odds - 1, -1.0)[mask]
     picks = np.broadcast_to(np.array(classes), mask.shape)[mask]
     return pd.DataFrame({"pick": picks, "won": won[mask], "profit": profit})
+
+
+ODDS_COLS = ["odds_a", "odds_d", "odds_h"]  # same order as the model's classes A, D, H
+
+
+def market_model():
+    return make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=2000))
+
+
+def oof_logits(X, y, seasons):
+    """Logits for every row from a logistic model that never saw that row's season (honest stacking)."""
+    z = np.zeros((len(X), 3))
+    for tr, te in GroupKFold(n_splits=min(6, seasons.nunique())).split(X, y, seasons):
+        m = candidates()["logistic"].fit(X.iloc[tr], y.iloc[tr])
+        assert list(m.classes_) == ["A", "D", "H"]
+        z[te] = m.decision_function(X.iloc[te])
+    return z
+
+
+def bands_for(conf, pick, y):
+    out = []
+    for lo, hi in [(0.0, 0.45), (0.45, 0.55), (0.55, 0.65), (0.65, 0.75), (0.75, 1.01)]:
+        m = (conf >= lo) & (conf < hi)
+        if m.sum():
+            out.append({"band": f"{lo:.0%}-{min(hi, 1):.0%}", "matches": int(m.sum()),
+                        "hit_rate": round(float((pick[m] == y[m]).mean()), 3)})
+    return out
+
+
+def train_market_layer(data, X, base_test_model, is_test):
+    """Model + bookmaker odds. Tested on the held-out seasons; kept only if it beats the model alone."""
+    print(f"\n{'-' * 60}\n📈 MODEL + BOOKMAKER ODDS (market layer)\n{'-' * 60}")
+    y, seasons = data["result"], data["season"]
+    has = data[ODDS_COLS].notna().all(axis=1).values & (data[ODDS_COLS] > 1).all(axis=1).values
+    tr, te = ~is_test & has, is_test & has
+    z_tr = oof_logits(X[~is_test], y[~is_test], seasons[~is_test])[has[~is_test]]
+    mm = market_model().fit(market_inputs(z_tr, data.loc[tr, ODDS_COLS].values), y[tr])
+    z_te = base_test_model.decision_function(X[te])
+    odds_te = data.loc[te, ODDS_COLS].values
+    p_mk = mm.predict_proba(market_inputs(z_te, odds_te))
+    p_base = base_test_model.predict_proba(X[te])
+    inv = 1 / odds_te
+    p_book = inv / inv.sum(1, keepdims=True)
+    yt = y[te].values
+    cls = np.array(["A", "D", "H"])
+    res = {}
+    for k, p in (("model", p_base), ("bookmaker", p_book), ("model_plus_odds", p_mk)):
+        res[k] = {"log_loss": round(log_loss(yt, p, labels=cls), 4), "accuracy": round(accuracy_score(yt, cls[p.argmax(1)]), 4)}
+        print(f"   {k:16s} log-loss {res[k]['log_loss']:.4f}  accuracy {res[k]['accuracy']:.1%}")
+    keep = res["model_plus_odds"]["log_loss"] < res["model"]["log_loss"]
+    rep = {"test_matches": int(te.sum()), "scores": res, "kept": bool(keep),
+           "confidence_bands": bands_for(p_mk.max(1), cls[p_mk.argmax(1)], yt)}
+    for b in rep["confidence_bands"]:
+        print(f"   confidence {b['band']:>9s}: {b['matches']:4d} matches, pick correct {b['hit_rate']:.1%}")
+    bt = backtest(data[te], p_mk, list(cls))
+    rep["backtest"] = {"bets": int(len(bt)), "roi": round(float(bt["profit"].mean()), 4) if len(bt) else None,
+                       "win_rate": round(float(bt["won"].mean()), 4) if len(bt) else None}
+    if len(bt):
+        print(f"   value-bet backtest: {len(bt)} bets, ROI {bt['profit'].mean():+.1%}")
+    print(f"   {'✅ KEPT: better than the model alone' if keep else '❌ NOT kept: no better than the model alone'}")
+    # The simple 2-weight blend used for European games, tested here on league games
+    pooled = fit_pooled(market_inputs(z_tr, data.loc[tr, ODDS_COLS].values), y[tr])
+    p_pool = pooled.predict_proba(market_inputs(z_te, odds_te))
+    rep["pooled_for_europe"] = {"weights": {"model": round(pooled.a, 3), "bookmaker": round(pooled.b, 3)},
+                                "log_loss": round(log_loss(yt, p_pool, labels=cls), 4),
+                                "accuracy": round(accuracy_score(yt, cls[p_pool.argmax(1)]), 4)}
+    print(f"   simple blend (for European games): weight model {pooled.a:.2f}, bookmaker {pooled.b:.2f} "
+          f"-> log-loss {rep['pooled_for_europe']['log_loss']:.4f}, accuracy {rep['pooled_for_europe']['accuracy']:.1%}")
+    if not keep:
+        return None, None, rep
+    z_all = oof_logits(X, y, seasons)[has]
+    x_all = market_inputs(z_all, data.loc[has, ODDS_COLS].values)
+    final = market_model().fit(x_all, y[has])
+    return final, fit_pooled(x_all, y[has]), rep
+
+
+def fit_pooled(x, y):
+    """Two shared weights (model vs bookmaker) + class intercepts, by maximum likelihood."""
+    yi = pd.Series(y).map({"A": 0, "D": 1, "H": 2}).values
+
+    def nll(t):
+        pm = PooledMarket(t[0], t[1], [0.0, t[2], t[3]])
+        return -np.log(pm.predict_proba(x)[np.arange(len(yi)), yi] + 1e-12).mean()
+    t = minimize(nll, [0.3, 1.0, 0.0, 0.0], method="Nelder-Mead", options={"maxiter": 4000, "xatol": 1e-6}).x
+    return PooledMarket(t[0], t[1], [0.0, t[2], t[3]])
+
+
+def oof_over(X, data, seasons):
+    """Over-2.5 probability for every row from goals models that never saw that row's season."""
+    out = np.zeros(len(X))
+    for tr, te in GroupKFold(n_splits=min(6, seasons.nunique())).split(X, groups=seasons):
+        gh, ga = goals_models()
+        gh.fit(X.iloc[tr], data["home_score"].iloc[tr])
+        ga.fit(X.iloc[tr], data["away_score"].iloc[tr])
+        out[te] = poisson_markets(gh.predict(X.iloc[te]), ga.predict(X.iloc[te]))["over_2.5"].values
+    return out
+
+
+def train_over_layer(data, X, p_over_test, is_test):
+    """Over 2.5: model + bookmaker over/under odds. Tested on held-out seasons; kept only if better."""
+    print(f"\n{'-' * 60}\n📈 OVER 2.5 GOALS: MODEL + BOOKMAKER ODDS\n{'-' * 60}")
+    has = data[["odds_o25", "odds_u25"]].notna().all(axis=1).values & (data[["odds_o25", "odds_u25"]] > 1).all(axis=1).values
+    over = ((data["home_score"] + data["away_score"]) > 2.5).astype(int).values
+    tr = ~is_test & has
+    p_tr = oof_over(X[~is_test], data[~is_test], data.loc[~is_test, "season"])[has[~is_test]]
+    xtr = OverMarket.inputs(p_tr, data.loc[tr, "odds_o25"], data.loc[tr, "odds_u25"])
+    lr = LogisticRegression(C=1.0).fit(xtr, over[tr])
+    te_mask = has[is_test]
+    te = is_test & has
+    p_model = p_over_test[te_mask]
+    io, iu = 1 / data.loc[te, "odds_o25"].values, 1 / data.loc[te, "odds_u25"].values
+    p_book = io / (io + iu)
+    om = OverMarket(lr.coef_[0], lr.intercept_[0])
+    p_mix = om.prob(p_model, data.loc[te, "odds_o25"], data.loc[te, "odds_u25"])
+    yt = over[te]
+    res = {}
+    for k, p in (("model", p_model), ("bookmaker", p_book), ("model_plus_odds", p_mix)):
+        res[k] = {"log_loss": round(log_loss(yt, np.clip(p, 1e-6, 1 - 1e-6)), 4), "accuracy": round(float(((p > 0.5) == yt).mean()), 4)}
+        print(f"   {k:16s} log-loss {res[k]['log_loss']:.4f}  accuracy {res[k]['accuracy']:.1%}")
+    keep = res["model_plus_odds"]["log_loss"] < min(res["model"]["log_loss"], res["bookmaker"]["log_loss"] + 0.002)
+    print(f"   {'✅ KEPT' if keep else '❌ NOT kept'}")
+    rep = {"test_matches": int(te.sum()), "scores": res, "kept": bool(keep)}
+    if not keep:
+        return None, rep
+    p_all = oof_over(X, data, data["season"])[has]
+    lr = LogisticRegression(C=1.0).fit(OverMarket.inputs(p_all, data.loc[has, "odds_o25"], data.loc[has, "odds_u25"]), over[has])
+    return OverMarket(lr.coef_[0], lr.intercept_[0]), rep
 
 
 def train_block(name, data, X):
@@ -160,12 +291,18 @@ def train_block(name, data, X):
         print(f"   accuracy {eff['accuracy_without']:.1%} without → {eff['accuracy_with']:.1%} with line-ups "
               f"| log-loss {eff['log_loss_without']:.4f} → {eff['log_loss_with']:.4f} (lower is better)")
 
+    market = pooled = market_o25 = None
+    if has_odds.sum() > 100 and best_name == "logistic":
+        market, pooled, rep["market"] = train_market_layer(data, X, best_model, is_test)
+        market_o25, rep["market_over25"] = train_over_layer(data, X, mk["over_2.5"].values, is_test)
+
     # Refit on everything
     final = candidates()[best_name].fit(X, data["result"])
     gh, ga = goals_models()
     gh.fit(X, data["home_score"])
     ga.fit(X, data["away_score"])
-    return {"result_model": final, "home_goals": gh, "away_goals": ga, "features": list(X.columns)}, rep
+    return {"result_model": final, "home_goals": gh, "away_goals": ga, "features": list(X.columns),
+            "market": market, "market_o25": market_o25, "pooled": pooled}, rep
 
 
 def main():
@@ -184,6 +321,12 @@ def main():
     eu = base_ok & (df["comp"] == "europe")
     cols_eu = feature_names(feats, europe=True)
     europe_models, europe_rep = train_block("european", df[eu], feats.loc[eu, cols_eu])
+    # No historical odds for European games: use the simple blend learned (and tested) on league games
+    europe_models["market"] = league_models.pop("pooled", None)
+    europe_models["market_o25"] = league_models.get("market_o25")
+    europe_models.pop("pooled", None)
+    europe_rep["market_note"] = ("European games use a simple model + odds blend learned on league games "
+                                 "(no historical odds for European games to test it on directly).")
 
     report = {"trained_at": datetime.now().isoformat(timespec="minutes"), "data_until": str(df["date"].max().date()),
               "league": league_rep, "europe": europe_rep}

@@ -17,7 +17,14 @@ const check = (label, a, b) => {
   if (d > 1e-7) throw new Error(`${label}: website ${a} vs Python ${b}`);
 };
 
+let nOdds = 0;
 for (const c of cases) {
+  if (c.fixture) {   // real upcoming fixture with bookmaker odds
+    const r = predict(c.raw, { market: meta.market_model[c.kind], odds: c.odds });
+    for (const k of ["H", "D", "A"]) check(`fixture ${k}`, r[k], c[k]);
+    n++; nOdds++;
+    continue;
+  }
   const comp = (comps[c.comp] ??= read(`data/comp/${c.comp}.json`));
   const i = comp.teams.indexOf(c.home), j = comp.teams.indexOf(c.away);
   const opts = { ...meta.score_model, maxGoals: meta.score_model.max_goals };
@@ -28,13 +35,16 @@ for (const c of cases) {
     opts.lineupFeatures = lineupFeatures(mh, ma, p.center);
     opts.weights = meta.lineup_model[comp.kind];
   }
+  if (c.odds) { opts.market = meta.market_model[comp.kind]; opts.odds = c.odds; nOdds++; }
   const r = predict(comp.grid[i][j], opts);
   const tag = `${c.home} v ${c.away}${c.home_xi ? " (with line-ups)" : ""}`;
   for (const k of ["H", "D", "A"]) check(`${tag} ${k}`, r[k], c[k]);
-  check(`${tag} home goals`, r.lamH, c.lam_h);
-  check(`${tag} away goals`, r.lamA, c.lam_a);
+  if (c.lam_h !== undefined) {
+    check(`${tag} home goals`, r.lamH, c.lam_h);
+    check(`${tag} away goals`, r.lamA, c.lam_a);
+  }
   if (c.markets) for (const [k, v] of Object.entries(c.markets)) check(`${tag} ${k}`, r.goals[k], v);
   n++;
 }
-console.log(`✅ ${n} matches checked (${cases.filter((c) => c.home_xi).length} with real line-ups): ` +
+console.log(`✅ ${n} matches checked (${cases.filter((c) => c.home_xi).length} with real line-ups, ${nOdds} with bookmaker odds): ` +
   `website maths = Python model (largest difference ${worst.toExponential(1)})`);

@@ -25,8 +25,11 @@ import pandas as pd
 import requests
 
 from football_core import (BIG5, EUROPE_COMPS, LINEUP_CENTER, LINEUP_HISTORY, LINEUP_MIN_HISTORY, REGULAR_SHARE,
-                           LiveState, Lineups, load_matches, markets_from_matrix, score_matrix)
+                           LiveState, Lineups, PooledMarket, apply_market, apply_over_market, load_matches, market_inputs, markets_from_matrix,
+                           score_matrix)
 from lineups import LINEUP_COMPS, RAW_FILE, load_name_map
+from odds_feed import upcoming_with_odds
+from slips import build_slips
 
 OUT = os.path.join("web", "data")
 LU_COLS = ["lu_known", "h_lu_str", "a_lu_str", "h_lu_missing", "a_lu_missing", "lu_str_diff"]
@@ -80,6 +83,28 @@ class LinearExport:
             coef = np.atleast_2d(pipe[-1].coef_)[:, idx] / scale
             out[key] = coef.tolist() if key == "result" else coef[0].tolist()
         return out
+
+
+    def market_weights(self):
+        """Market layer as plain linear maths: logits = b + W . [centred model logits, log bookmaker probs]."""
+        mm = self.models.get("market")
+        if mm is None:
+            return None
+        if isinstance(mm, PooledMarket):
+            W, b = mm.W, mm.c
+        else:
+            sc, lr = mm[0], mm[-1]
+            assert list(lr.classes_) == ["A", "D", "H"]
+            W = lr.coef_ / sc.scale_
+            b = lr.intercept_ - W @ sc.mean_
+        rng = np.random.default_rng(3)
+        z = rng.normal(size=(200, 3))
+        odds = 1 / rng.dirichlet([3, 2, 3], 200) * 0.95
+        x = market_inputs(z, odds)
+        logits = x @ W.T + b
+        e = np.exp(logits - logits.max(1, keepdims=True))
+        assert np.abs(e / e.sum(1, keepdims=True) - mm.predict_proba(x)).max() < TOL, "market layer mismatch"
+        return {"W": W.tolist(), "b": b.tolist()}
 
 
 def recent_rows(state, team, n=5):
@@ -176,7 +201,7 @@ def check_lineup_formula(state, lin, report):
     report["lineup_checks"] = tested
 
 
-def selftest(state, lin, comps_out):
+def selftest(state, lin, comps_out, fx=()):
     """Reference values from Python for the JavaScript test (web/test-model.mjs)."""
     cases = []
     rng = np.random.default_rng(7)
@@ -208,35 +233,92 @@ def selftest(state, lin, comps_out):
             lam_h, lam_a = float(models["home_goals"].predict(X)[0]), float(models["away_goals"].predict(X)[0])
             cases.append({"comp": slug, "home": h, "away": a, "home_xi": hx, "away_xi": ax, "A": p[0], "D": p[1],
                           "H": p[2], "lam_h": lam_h, "lam_a": lam_a})
+    # Cases with bookmaker odds, to test the JavaScript market layer (real upcoming odds + random ones)
+    rng = np.random.default_rng(11)
+    for slug, comp in comps_out.items():
+        models = state_models[comp["kind"]]
+        if models.get("market") is None:
+            continue
+        for _ in range(3):
+            i, j = rng.choice(len(comp["teams"]), 2, replace=False)
+            h, a = comp["teams"][i], comp["teams"][j]
+            odds = dict(zip("ADH", (1 / rng.dirichlet([3, 2, 4]) * 0.94).round(2)))
+            X = state.features(h, a, False).reindex(columns=models["features"], fill_value=0.0)
+            p = apply_market(models, models["result_model"].decision_function(X), odds)
+            cases.append({"comp": slug, "home": h, "away": a, "odds": odds, "A": p[0], "D": p[1], "H": p[2]})
+    for f in fx:
+        if f["with_odds"]:
+            cases.append({"fixture": True, "kind": f["kind"], "raw": f["raw"], "odds": f["odds"],
+                          **{k: f["probs"][k] for k in "ADH"}})
     return cases
 
 
 def fixtures(state, lin):
-    rows = []
+    """Upcoming matches: ESPN (all competitions, DraftKings odds), football-data.co.uk (league market-average
+    odds, preferred when both exist) and upcoming_europe.csv (European games, sometimes without odds)."""
+    rows = {}
+
+    def add(d, comp, h, a, neutral, odds, source, kickoff=None):
+        if h not in state.form.index or a not in state.form.index:
+            return
+        key = (d.strftime("%Y-%m-%d"), h, a)
+        odds = {k: float(v) for k, v in (odds or {}).items() if v is not None and pd.notna(v) and float(v) > 1}
+        if key in rows:
+            old = rows[key]
+            merged = {**old["odds"], **odds} if source.startswith("football-data") else {**odds, **old["odds"]}
+            old.update(odds=merged, kickoff=old.get("kickoff") or kickoff)
+            if source.startswith("football-data") and odds:
+                old["source"] = source
+            return
+        rows[key] = {"date": key[0], "kickoff": kickoff, "comp": comp, "home": h, "away": a, "neutral": neutral,
+                     "odds": odds, "source": source if odds else None}
+
     if os.path.exists("upcoming_europe.csv"):
         eu = pd.read_csv("upcoming_europe.csv", parse_dates=["date"])
         for _, f in eu.iterrows():
-            rows.append((f["date"], f["league"], f["home_team"], f["away_team"], bool(f.get("neutral", False)), {}))
+            add(f["date"], f["league"], f["home_team"], f["away_team"], bool(f.get("neutral", False)), {}, "ESPN")
+    try:
+        for f in upcoming_with_odds():
+            add(pd.Timestamp(f["date"]), f["comp"], f["home"], f["away"], f["neutral"], f["odds"], f["source"],
+                f["kickoff"])
+    except Exception as e:
+        print(f"   ⚠️  ESPN odds not available ({e.__class__.__name__})")
     try:
         r = requests.get("https://football-data.co.uk/fixtures.csv", timeout=30, headers={"User-Agent": "Mozilla/5.0"})
         r.raise_for_status()
         fx = pd.read_csv(io.StringIO(r.content.decode("utf-8-sig", errors="replace")))
         fx = fx[fx["Div"].isin(FD_CODES)]
         for _, f in fx.iterrows():
-            rows.append((pd.to_datetime(f["Date"], dayfirst=True), FD_CODES[f["Div"]], f["HomeTeam"], f["AwayTeam"],
-                         False, {k: f.get(f"Avg{k}") for k in ("H", "D", "A")}))
+            odds = {k: f.get(f"Avg{k}") for k in ("H", "D", "A")}
+            odds.update(O25=f.get("Avg>2.5"), U25=f.get("Avg<2.5"))
+            add(pd.to_datetime(f["Date"], dayfirst=True), FD_CODES[f["Div"]], f["HomeTeam"], f["AwayTeam"], False,
+                odds, "football-data.co.uk (market average)")
     except Exception as e:
         print(f"   ⚠️  league fixtures not available ({e.__class__.__name__})")
+
     out = []
-    for d, comp, h, a, neutral, odds in rows:
-        if h not in state.form.index or a not in state.form.index:
-            continue
-        kind = "europe" if comp in EUROPE_COMPS else "league"
-        X, z, lh, la = lin[kind].raw(state.features(h, a, neutral))
-        out.append({"date": d.strftime("%Y-%m-%d"), "comp": comp, "kind": kind, "home": h, "away": a,
-                    "neutral": neutral, "raw": [r6(v) for v in (*z[0], lh[0], la[0])],
-                    "odds": {k: (None if v is None or pd.isna(v) else float(v)) for k, v in odds.items()}})
-    return sorted(out, key=lambda r: r["date"])
+    for f in rows.values():
+        kind = "europe" if f["comp"] in EUROPE_COMPS else "league"
+        X, z, lh, la = lin[kind].raw(state.features(f["home"], f["away"], f["neutral"]))
+        models = lin[kind].models
+        mk = apply_market(models, z, f["odds"])
+        p = mk if mk is not None else lin[kind].res.predict_proba(X)[0]
+        goals = markets_from_matrix(score_matrix(float(np.exp(lh[0])), float(np.exp(la[0]))))
+        o25 = apply_over_market(models, goals["over_2.5"], f["odds"])
+        out.append({**f, "kind": kind, "raw": [r6(v) for v in (*z[0], lh[0], la[0])], "with_odds": mk is not None,
+                    "probs": {"A": float(p[0]), "D": float(p[1]), "H": float(p[2]),
+                              "O25": float(o25 if o25 is not None else goals["over_2.5"])}})
+    return sorted(out, key=lambda r: (r["date"], r.get("kickoff") or ""))
+
+
+def slips_for(fx):
+    """Accumulators from matches that haven't started (kickoff known and in the future, or a future date)."""
+    now = pd.Timestamp.now(tz="UTC")
+    today = now.strftime("%Y-%m-%d")
+    future = [f for f in fx if f["odds"] and ((f.get("kickoff") and pd.Timestamp(f["kickoff"]) > now)
+                                             or (not f.get("kickoff") and f["date"] > today))]
+    return {"generated_at": now.isoformat(timespec="minutes"), "matches_considered": len(future),
+            "slips": build_slips(future)}
 
 
 def strong_threshold(rep):
@@ -285,6 +367,8 @@ def main():
         "competitions": comps_meta, "report": rep,
         "strong": {"league": strong_threshold(rep["league"]), "europe": strong_threshold(rep["europe"])},
         "lineup_model": {k: lin[k].lineup_weights() for k in lin},
+        "market_model": {k: lin[k].market_weights() for k in lin},
+        "strong_with_odds": {k: strong_threshold(rep[k]["market"]) for k in lin if rep[k].get("market", {}).get("kept")},
         "lineup_params": {"history": LINEUP_HISTORY, "min_history": LINEUP_MIN_HISTORY,
                           "regular_share": REGULAR_SHARE, "center": LINEUP_CENTER},
         "score_model": {"max_goals": 10, "rho": -0.05},
@@ -294,12 +378,18 @@ def main():
     fx = fixtures(state, lin)
     with open(os.path.join(OUT, "fixtures.json"), "w", encoding="utf-8") as f:
         json.dump(fx, f, separators=(",", ":"), ensure_ascii=False)
+    sl = slips_for(fx)
+    with open(os.path.join(OUT, "slips.json"), "w", encoding="utf-8") as f:
+        json.dump(sl, f, separators=(",", ":"), ensure_ascii=False)
     with open(os.path.join("web", "selftest.json"), "w", encoding="utf-8") as f:
-        json.dump(selftest(state, lin, comps_out), f)
+        json.dump(selftest(state, lin, comps_out, fx), f)
 
     print(f"\n🔒 Checks passed: {report['pairs']:,} pairings reproduce the Python model exactly, "
           f"{report['lineup_checks']} real line-up cases match")
-    print(f"📅 {len(fx)} upcoming fixtures exported")
+    print(f"📅 {len(fx)} upcoming fixtures exported ({sum(1 for f in fx if f['odds'])} with odds)")
+    for x in sl["slips"]:
+        print(f"   🎟️  {x['target']} odds: " + (f"{len(x['legs'])} legs, total {x['total_odds']}, model chance {x['chance']:.1%}"
+                                             if x["legs"] else "not enough matches with odds"))
     print(f"💾 Website data written to {OUT}/  (now run: node web/test-model.mjs)")
 
 

@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-12-17T15:34",
+  "trained_at": "2026-12-17T18:17",
   "data_until": "2026-12-16",
   "league": {
     "matches": 32069,
@@ -12,7 +12,7 @@
       },
       "boosting": {
         "log_loss": 0.9808,
-        "accuracy": 0.5253
+        "accuracy": 0.5265
       }
     },
     "bookmaker": {
@@ -60,6 +60,82 @@
       "accuracy_with": 0.5234,
       "log_loss_without": 0.9872,
       "log_loss_with": 0.9864
+    },
+    "market": {
+      "test_matches": 4786,
+      "scores": {
+        "model": {
+          "log_loss": 0.9771,
+          "accuracy": 0.5274
+        },
+        "bookmaker": {
+          "log_loss": 0.9666,
+          "accuracy": 0.5347
+        },
+        "model_plus_odds": {
+          "log_loss": 0.9645,
+          "accuracy": 0.5359
+        }
+      },
+      "kept": true,
+      "confidence_bands": [
+        {
+          "band": "0%-45%",
+          "matches": 1688,
+          "hit_rate": 0.41
+        },
+        {
+          "band": "45%-55%",
+          "matches": 1189,
+          "hit_rate": 0.473
+        },
+        {
+          "band": "55%-65%",
+          "matches": 830,
+          "hit_rate": 0.593
+        },
+        {
+          "band": "65%-75%",
+          "matches": 601,
+          "hit_rate": 0.704
+        },
+        {
+          "band": "75%-100%",
+          "matches": 478,
+          "hit_rate": 0.828
+        }
+      ],
+      "backtest": {
+        "bets": 1,
+        "roi": 0.67,
+        "win_rate": 1.0
+      },
+      "pooled_for_europe": {
+        "weights": {
+          "model": -0.013,
+          "bookmaker": 1.161
+        },
+        "log_loss": 0.9646,
+        "accuracy": 0.5341
+      }
+    },
+    "market_over25": {
+      "test_matches": 4785,
+      "scores": {
+        "model": {
+          "log_loss": 0.6738,
+          "accuracy": 0.5714
+        },
+        "bookmaker": {
+          "log_loss": 0.6702,
+          "accuracy": 0.5801
+        },
+        "model_plus_odds": {
+          "log_loss": 0.67,
+          "accuracy": 0.5801
+        }
+      },
+      "kept": true
     }
   },
   "europe": {
@@ -72,8 +148,8 @@
         "accuracy": 0.5803
       },
       "boosting": {
-        "log_loss": 0.9679,
-        "accuracy": 0.5729
+        "log_loss": 0.9667,
+        "accuracy": 0.5679
       }
     },
     "baseline": {
@@ -115,6 +191,7 @@
       "accuracy_with": 0.5963,
       "log_loss_without": 0.9305,
       "log_loss_with": 0.9283
-    }
+    },
+    "market_note": "European games use a simple model + odds blend learned on league games (no historical odds for European games to test it on directly)."
   }
 }

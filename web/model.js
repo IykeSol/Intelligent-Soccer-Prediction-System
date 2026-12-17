@@ -65,6 +65,19 @@ export function lineupFeatures(h, a, center) {
   };
 }
 
+// --- model + bookmaker odds (mirrors football_core.market_inputs / apply_market) ---
+export function oddsOk(o) {
+  return !!o && ["H", "D", "A"].every((k) => Number(o[k]) > 1);
+}
+
+export function marketLogits(z, odds, mk) {
+  const mean = (z[0] + z[1] + z[2]) / 3;
+  const inv = [1 / odds.A, 1 / odds.D, 1 / odds.H];
+  const s = inv[0] + inv[1] + inv[2];
+  const x = [...z.map((v) => v - mean), ...inv.map((v) => Math.log(v / s))];
+  return mk.b.map((b, c) => b + mk.W[c].reduce((acc, w, k) => acc + w * x[k], 0));
+}
+
 // raw = [logit_A, logit_D, logit_H, log_home_goals, log_away_goals] from export_web.py
 export function predict(raw, opts = {}) {
   let z = raw.slice(0, 3), lh = raw[3], la = raw[4];
@@ -75,11 +88,12 @@ export function predict(raw, opts = {}) {
     lh += dot(w.home_goals);
     la += dot(w.away_goals);
   }
-  const [A, D, H] = softmax(z);
+  const withOdds = !!(opts.market && oddsOk(opts.odds));
+  const [A, D, H] = softmax(withOdds ? marketLogits(z, opts.odds, opts.market) : z);
   const lamH = Math.exp(lh), lamA = Math.exp(la);
   const m = scoreMatrix(lamH, lamA, opts.maxGoals ?? 10, opts.rho ?? -0.05);
   const scores = [];
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) scores.push([m[i][j], `${i}-${j}`]);
   scores.sort((a, b) => b[0] - a[0]);
-  return { H, D, A, lamH, lamA, goals: markets(m), scores: scores.slice(0, 5) };
+  return { H, D, A, lamH, lamA, withOdds, goals: markets(m), scores: scores.slice(0, 5) };
 }

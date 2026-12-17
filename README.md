@@ -34,6 +34,16 @@ streamlit run app.py
 Run both after each matchday (e.g. Monday and Thursday). `football_core.py` holds the feature engine that training and the app share.
 
 
+### 📈 Model + bookmaker odds, and slips
+* When bookmaker odds are known, a small extra layer (`train_model.py`, "market layer") combines the model
+  with the odds. Tested on 2025-27 matches it never saw: **53.6%** correct vs 52.7% for the model alone and
+  53.5% for the bookmakers. It is only kept if it beats the model alone on that test.
+* Upcoming odds come from ESPN's free scoreboard (DraftKings prices, `odds_feed.py`) and
+  football-data.co.uk (market average).
+* **Slips** (`slips.py`): for total odds of 5, 10, 20, 30 and 50, the combination of upcoming selections with
+  the highest chance of all winning. Accumulators lose more on average than single bets; each slip shows
+  its chance and average return honestly.
+
 ### 🌐 Vercel website (`web/` folder)
 
 A fast, phone-friendly version of the app. It runs on Vercel and uses **the same trained model**.

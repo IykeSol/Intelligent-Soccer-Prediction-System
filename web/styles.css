@@ -211,3 +211,17 @@ select:focus, input:focus { border-color: var(--home); }
 @keyframes sh { to { background-position: -200% 0; } }
 
 #aiOut .note a { color: var(--lime); }
+
+/* slips */
+.slip-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.slip-target { font-size: 22px; font-weight: 800; color: var(--lime); }
+.slip-chance { text-align: right; }
+.slip-chance b { display: block; font-size: 26px; font-weight: 800; }
+.slip-chance small { color: var(--muted); font-size: 12px; }
+.legs { display: grid; gap: 8px; margin: 8px 0 12px; }
+.leg { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px;
+  border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); }
+.leg-pick { font-weight: 700; }
+.leg-odds { text-align: right; white-space: nowrap; }
+.leg-odds b { display: block; font-size: 16px; }
+.leg-odds small { color: var(--muted); font-size: 12px; }

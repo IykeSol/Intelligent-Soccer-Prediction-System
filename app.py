@@ -7,7 +7,8 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from football_core import BIG5, EUROPE_COMPS, LiveState, Lineups, load_matches, markets_from_matrix, score_matrix
+from football_core import (BIG5, EUROPE_COMPS, LiveState, Lineups, apply_market, load_matches, markets_from_matrix,
+                           score_matrix)
 from lineups import LINEUP_COMPS, live_lineup, load_name_map
 
 st.set_page_config(page_title="Advanced Football Predictor Pro", page_icon="⚽", layout="wide")
@@ -102,6 +103,8 @@ def squad(team):
 
 
 STRONG = {"league": strong_threshold(report["league"]), "europe": strong_threshold(report["europe"])}
+STRONG_WITH_ODDS = {k: strong_threshold(report[k]["market"]) for k in ("league", "europe")
+                    if report[k].get("market", {}).get("kept")}
 
 
 @st.cache_data(ttl=3600)
@@ -111,19 +114,32 @@ def load_upcoming_europe(mtime):
     return pd.read_csv("upcoming_europe.csv", parse_dates=["date"])
 
 
-def predict(home, away, kind="league", neutral=False, home_xi=None, away_xi=None):
+@st.cache_data(ttl=1800, show_spinner="Building slips from upcoming odds...")
+def load_slips(_slot):
+    """Same slips as the website: live odds -> model + odds probabilities -> best combinations."""
+    from export_web import LinearExport, fixtures, slips_for
+    try:
+        lin = {k: LinearExport(bundle[k]) for k in ("league", "europe")}
+        return slips_for(fixtures(state, lin))
+    except Exception:
+        return None
+
+
+def predict(home, away, kind="league", neutral=False, home_xi=None, away_xi=None, odds=None):
+    """odds: optional {"H", "D", "A"} bookmaker odds; when given, the tested 'model + odds' layer is used."""
     models = bundle[kind]
     X = state.features(home, away, neutral, home_xi, away_xi)
     X = X.reindex(columns=models["features"], fill_value=0.0)
     model = models["result_model"]
-    p = dict(zip(model.classes_, model.predict_proba(X)[0]))
+    mk = apply_market(models, model.decision_function(X), odds) if hasattr(model, "decision_function") else None
+    p = dict(zip(["A", "D", "H"], mk)) if mk is not None else dict(zip(model.classes_, model.predict_proba(X)[0]))
     lam_h = float(models["home_goals"].predict(X)[0])
     lam_a = float(models["away_goals"].predict(X)[0])
     m = score_matrix(lam_h, lam_a)
     goals = markets_from_matrix(m)
     top_scores = sorted(((m[i, j], f"{i}-{j}") for i in range(6) for j in range(6)), reverse=True)[:5]
     return {"H": p["H"], "D": p["D"], "A": p["A"], "xg_h": lam_h, "xg_a": lam_a,
-            "goals": goals, "scores": top_scores, "X": X.iloc[0]}
+            "goals": goals, "scores": top_scores, "X": X.iloc[0], "with_odds": mk is not None}
 
 
 def match_lines(matches, team):
@@ -228,7 +244,8 @@ st.markdown("### ⚽ Advanced Football Predictor Pro")
 st.caption(f"Data up to **{state.df['date'].max():%d %b %Y}** · {len(state.df):,} matches · "
            f"model trained {report['trained_at'][:10]}")
 
-tab_match, tab_fixtures, tab_model = st.tabs(["🔮 Predict a match", "📅 Upcoming fixtures", "📈 Model accuracy"])
+tab_match, tab_fixtures, tab_slips, tab_model = st.tabs(["🔮 Predict a match", "📅 Upcoming fixtures", "🎟️ Slips",
+                                                         "📈 Model accuracy"])
 
 with tab_match:
     present = set(state.df["league"].unique())
@@ -264,12 +281,14 @@ with tab_match:
             with st.spinner("Checking ESPN for confirmed line-ups..."):
                 lu_status, home_xi, away_xi, kickoff = get_lineups(home_team, away_team, league)
         pr = predict(home_team, away_team, kind, neutral, home_xi if lu_status == "confirmed" else None,
-                     away_xi if lu_status == "confirmed" else None)
+                     away_xi if lu_status == "confirmed" else None,
+                     odds={"H": odds_h, "D": odds_d, "A": odds_a} if min(odds_h, odds_d, odds_a) > 1 else None)
         best = max(("H", "D", "A"), key=lambda k: pr[k])
         conf = pr[best]
         names = {"H": f"{home_team} win", "D": "Draw", "A": f"{away_team} win"}
         dc = {"H": ("1X", pr["H"] + pr["D"]), "A": ("X2", pr["A"] + pr["D"]), "D": ("12", pr["H"] + pr["A"])}
-        strong = conf >= STRONG[kind]
+        th = STRONG_WITH_ODDS.get(kind, STRONG[kind]) if pr["with_odds"] else STRONG[kind]
+        strong = conf >= th
         bg = "#2e7d32" if strong else "#4353cc" if conf >= 0.5 else "#6d6d6d"
         label = "STRONG PICK" if strong else "LEAN" if conf >= 0.5 else "NO CLEAR FAVOURITE"
         safer = (f"Safer: double chance {dc['H'][0]} ({dc['H'][1]:.0%})" if best == "H"
@@ -280,8 +299,9 @@ with tab_match:
             <h1 class="card-value">{names[best]}</h1>
             <div style="font-weight:600">Model probability {conf:.1%} · fair odds {1 / conf:.2f}</div>
             <div style="opacity:.9;margin-top:4px">{safer}</div>
-            <div style="opacity:.75;margin-top:4px;font-size:.85rem">Strong pick = {STRONG[kind]:.0%}+ for
-            {'European' if kind == 'europe' else 'league'} games (right 70%+ of the time in testing)</div>
+            <div style="opacity:.75;margin-top:4px;font-size:.85rem">Strong pick = {th:.0%}+ for
+            {'European' if kind == 'europe' else 'league'} games (right 70%+ of the time in testing)
+            {' · your odds included' if pr['with_odds'] else ''}</div>
         </div>""", unsafe_allow_html=True)
 
         # --- Line-ups / team news ---
@@ -431,6 +451,34 @@ with tab_fixtures:
                    f"✅ = strong pick ({STRONG['league']:.0%}+ league, {STRONG['europe']:.0%}+ Europe)."
                    + (f" {skipped} European games skipped (club has no match history yet)." if skipped else ""))
 
+with tab_slips:
+    slips_data = load_slips(int(pd.Timestamp.now().timestamp() // 1800))
+    if slips_data is None:
+        st.warning("Couldn't load upcoming odds right now. Try again in a few minutes.")
+    else:
+        st.info("🎟️ Each slip is the combination of upcoming selections with the **highest chance of all winning** for "
+                f"that total odds. Chances use the model + bookmaker odds. Built from {slips_data['matches_considered']} "
+                "upcoming matches with odds (ESPN/DraftKings and football-data.co.uk).")
+        for sl in slips_data["slips"]:
+            st.markdown(f"### {sl['target']} odds")
+            if not sl["legs"]:
+                st.caption("Not enough upcoming matches with odds yet. Weekend games usually appear by Friday.")
+                continue
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Total odds", f"{sl['total_odds']:.2f}")
+            c2.metric("Chance all win", f"{sl['chance']:.1%}")
+            c3.metric("Average return per 100", f"{100 * sl['expected_return']:.0f}",
+                      "loses on average" if sl["expected_return"] < 1 else "", delta_color="inverse" if sl["expected_return"] < 1 else "off")
+            st.dataframe(pd.DataFrame([{
+                "Kick-off": (pd.Timestamp(l["kickoff"]).tz_convert("Africa/Lagos").strftime("%a %d %b %H:%M")
+                             if l.get("kickoff") else l["date"]),
+                "Match": f"{l['home']} v {l['away']}", "Competition": l["comp"], "Selection": l["pick"],
+                "Odds": f"{l['odds']:.2f}{'*' if l['estimated'] else ''}", "Chance": f"{l['prob']:.0%}"}
+                for l in sl["legs"]]), hide_index=True, width="stretch")
+        st.warning("More odds = much lower chance. Every extra selection adds the bookmaker's margin, so accumulators "
+                   "lose more on average than single bets. * = double-chance odds estimated from the 1X2 prices. "
+                   "Check odds with your bookmaker and stake only what you can afford to lose.")
+
 with tab_model:
     st.markdown("Tested on **2025-26 and 2026-27** matches the model never saw during training.")
     for kind, title in (("league", "⚽ League matches (Big-5 + 6 more leagues)"),
@@ -452,6 +500,14 @@ with tab_model:
             columns={"band": "Confidence", "matches": "Matches", "hit_rate": "Pick correct"}),
             hide_index=True, width="stretch",
             column_config={"Pick correct": st.column_config.NumberColumn(format="percent")})
+        mkr = r.get("market")
+        if mkr and mkr.get("kept"):
+            sc = mkr["scores"]
+            st.info(f"📈 With bookmaker odds included (model + odds), accuracy on {mkr['test_matches']:,} test matches "
+                    f"was **{sc['model_plus_odds']['accuracy']:.1%}**, vs {sc['model']['accuracy']:.1%} for the model "
+                    f"alone and {sc['bookmaker']['accuracy']:.1%} for the bookmakers.")
+        if r.get("market_note"):
+            st.caption(r["market_note"])
         le = r.get("lineup_effect")
         if le:
             st.info(f"👥 Line-ups: on {le['matches']:,} test matches where both XIs were known, accuracy went from "

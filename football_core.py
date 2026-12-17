@@ -379,3 +379,81 @@ def markets_from_matrix(m):
         "over_1.5": m[total > 1.5].sum(), "over_2.5": m[total > 2.5].sum(), "over_3.5": m[total > 3.5].sum(),
         "btts": m[1:, 1:].sum(),
     }
+
+
+# ---------------------------------------------------------------------------------------------
+# Market layer: combines the model's result logits with bookmaker odds (when odds are known).
+# Inputs: the model's logits (A, D, H, centred) and the log of the bookmaker's margin-free
+# probabilities (A, D, H). A small logistic regression on these 6 numbers gives the final
+# probabilities. Without odds, the normal model is used unchanged.
+# ---------------------------------------------------------------------------------------------
+def market_probs(odds_a, odds_d, odds_h):
+    """Bookmaker odds -> margin-free probabilities (A, D, H). Accepts scalars or arrays."""
+    inv = 1.0 / np.column_stack([np.ravel(odds_a), np.ravel(odds_d), np.ravel(odds_h)]).astype(float)
+    return inv / inv.sum(1, keepdims=True)
+
+
+def market_inputs(z, odds_adh):
+    """z: (n, 3) model logits A, D, H. odds_adh: (n, 3) decimal odds A, D, H."""
+    z = np.atleast_2d(np.asarray(z, float))
+    zc = z - z.mean(1, keepdims=True)
+    mp = market_probs(odds_adh[:, 0], odds_adh[:, 1], odds_adh[:, 2])
+    return np.hstack([zc, np.log(mp)])
+
+
+def odds_ok(*odds):
+    return all(o is not None and np.isfinite(o) and o > 1.0 for o in odds)
+
+
+def apply_market(models, z, odds):
+    """Model + odds probabilities (A, D, H) for one match, or None if there's no market layer / no odds.
+    models: one block of model_bundle ("league"/"europe"); z: (1, 3) logits; odds: dict with H, D, A."""
+    mm = models.get("market")
+    if mm is None or not odds or not odds_ok(odds.get("A"), odds.get("D"), odds.get("H")):
+        return None
+    return mm.predict_proba(market_inputs(z, np.array([[odds["A"], odds["D"], odds["H"]]], float)))[0]
+
+
+class PooledMarket:
+    """Simple 'model + odds' blend with two shared weights (used for European games, which have no
+    historical odds to train a full market layer on). Weights are learned on league games.
+    logits_c = a * centred_model_logit_c + b * log_bookmaker_prob_c + c_c"""
+
+    def __init__(self, a, b, c):
+        self.a, self.b, self.c = float(a), float(b), np.asarray(c, float)
+        self.classes_ = np.array(["A", "D", "H"])
+        self.W = np.hstack([self.a * np.eye(3), self.b * np.eye(3)])
+
+    def decision(self, x):
+        return np.atleast_2d(x) @ self.W.T + self.c
+
+    def predict_proba(self, x):
+        z = self.decision(x)
+        e = np.exp(z - z.max(1, keepdims=True))
+        return e / e.sum(1, keepdims=True)
+
+
+class OverMarket:
+    """Over 2.5 goals: model probability blended with the bookmaker's margin-free probability."""
+
+    def __init__(self, coef, intercept):
+        self.coef, self.intercept = np.asarray(coef, float), float(intercept)
+
+    @staticmethod
+    def inputs(p_model, odds_over, odds_under):
+        p_model = np.clip(np.asarray(p_model, float), 1e-6, 1 - 1e-6)
+        io, iu = 1 / np.asarray(odds_over, float), 1 / np.asarray(odds_under, float)
+        pm = io / (io + iu)
+        lg = lambda p: np.log(p / (1 - p))
+        return np.column_stack([lg(p_model), lg(pm)])
+
+    def prob(self, p_model, odds_over, odds_under):
+        x = self.inputs(p_model, odds_over, odds_under)
+        return 1 / (1 + np.exp(-(x @ self.coef + self.intercept)))
+
+
+def apply_over_market(models, p_over, odds):
+    om = models.get("market_o25")
+    if om is None or not odds or not odds_ok(odds.get("O25"), odds.get("U25")):
+        return None
+    return float(om.prob([p_over], [odds["O25"]], [odds["U25"]])[0])

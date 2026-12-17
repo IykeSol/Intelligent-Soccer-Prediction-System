@@ -20,7 +20,8 @@ const compMeta = (name) => S.meta.competitions.find((c) => c.name === name);
 function label(p, kind) {
   const best = ["H", "D", "A"].reduce((a, b) => (p[b] > p[a] ? b : a));
   const conf = p[best];
-  const strong = conf >= S.meta.strong[kind];
+  const th = (p.withOdds && S.meta.strong_with_odds?.[kind]) || S.meta.strong[kind];
+  const strong = conf >= th;
   return { best, conf, strong, tier: strong ? "strong" : conf >= 0.5 ? "lean" : "none",
     text: strong ? "Strong pick" : conf >= 0.5 ? "Lean" : "No clear favourite" };
 }
@@ -67,10 +68,11 @@ async function setComp(slug) {
   $("#result").classList.add("hidden");
 }
 
-function predictPair(comp, i, j, neutral, lineup) {
+function predictPair(comp, i, j, neutral, lineup, odds) {
   const raw = (neutral && comp.neutral_grid ? comp.neutral_grid : comp.grid)[i][j];
   const opts = { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho };
   if (lineup) Object.assign(opts, { lineupFeatures: lineup, weights: S.meta.lineup_model[comp.kind] });
+  if (odds && S.meta.market_model?.[comp.kind]) Object.assign(opts, { market: S.meta.market_model[comp.kind], odds });
   return predict(raw, opts);
 }
 
@@ -83,8 +85,9 @@ function runPrediction() {
     return;
   }
   const neutral = $("#neutralBox").checked;
-  const ctx = { comp, i, j, neutral, home: comp.teams[i], away: comp.teams[j], lineup: null, lineupNote: "" };
-  render(ctx, predictPair(comp, i, j, neutral));
+  const odds = { H: +$("#oddsH").value, D: +$("#oddsD").value, A: +$("#oddsA").value };
+  const ctx = { comp, i, j, neutral, home: comp.teams[i], away: comp.teams[j], lineup: null, lineupNote: "", odds };
+  render(ctx, predictPair(comp, i, j, neutral, null, odds));
   checkLineups(ctx);
 }
 
@@ -105,7 +108,7 @@ function render(ctx, p) {
         <span class="badge">${L.strong ? "★ " : ""}${L.text}</span>
         <h2>${esc(names[L.best])}</h2>
         <div class="sub">Fair odds <b>${(1 / L.conf).toFixed(2)}</b>${dc ? ` · Safer: double chance <b>${dc[0]}</b> (${pct(dc[1])})` : ""}</div>
-        <div class="sub" style="margin-top:6px;font-size:12px">Strong pick = ${pct(S.meta.strong[comp.kind])}+ for ${comp.kind === "europe" ? "European" : "league"} games (right 70%+ of the time in testing)${ctx.lineup ? " · <b>line-ups included</b>" : ""}</div>
+        <div class="sub" style="margin-top:6px;font-size:12px">Strong pick = ${pct(S.meta.strong[comp.kind])}+ for ${comp.kind === "europe" ? "European" : "league"} games (right 70%+ of the time in testing)${ctx.lineup ? " · <b>line-ups included</b>" : ""}${p.withOdds ? " · <b>your odds included</b>" : ""}</div>
       </div>
       ${ring(L.conf, L.strong)}
     </div>
@@ -246,7 +249,7 @@ async function checkLineups(ctx) {
     const nm = (t, id) => ctx.comp.info[t].pn[id] || id;
     ctx.lineupNote = [[ctx.home, mh], [ctx.away, ma]].filter(([, r]) => r)
       .map(([t, r]) => `${t}: XI strength ${pct(r.strength)}, missing regulars: ${r.missing.map((id) => nm(t, id)).join(", ") || "none"}`).join("; ");
-    if (ctx.lineup) render(ctx, predictPair(ctx.comp, ctx.i, ctx.j, ctx.neutral, ctx.lineup));
+    if (ctx.lineup) render(ctx, predictPair(ctx.comp, ctx.i, ctx.j, ctx.neutral, ctx.lineup, ctx.odds));
     const side = (t, xi, r) => `<div><b>${esc(t)}</b>
       ${r ? `<div><span class="strength">${pct(r.strength)}</span> <span class="note">usual-XI strength · ${r.missing.length ? `${r.missing.length} regular(s) missing` : "full strength"}</span></div>` : ""}
       <div class="xi">${xi.map(([, n, pos]) => `<span>${esc(n)}<small>${esc(pos)}</small></span>`).join("")}
@@ -317,7 +320,9 @@ async function initFixtures() {
 function renderFixtures() {
   const today = new Date().toLocaleDateString("en-CA");  // YYYY-MM-DD, local time
   const all = S.fixtures.filter((f) => f.date >= today).map((f) => {
-    const p = predict(f.raw, { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho });
+    const mk = S.meta.market_model?.[f.kind];
+    const p = predict(f.raw, { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho,
+      ...(mk && f.odds ? { market: mk, odds: f.odds } : {}) });
     return { ...f, p, L: label(p, f.kind) };
   });
   const comps = ["All", ...new Set(all.map((f) => f.comp))];
@@ -349,6 +354,37 @@ function renderFixtures() {
     }).join("")}`).join("");
 }
 
+// ---------- SLIPS ----------
+async function initSlips() {
+  let d;
+  try { d = await getJSON("/data/slips.json"); } catch { $("#slips").innerHTML = `<div class="card empty">Slips not available.</div>`; return; }
+  const now = Date.now();
+  const when = new Date(d.generated_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const cards = d.slips.map((s) => {
+    if (!s.legs.length) return `<div class="card slip"><div class="slip-head"><div class="slip-target">${s.target} odds</div></div>
+      <div class="note">Not enough upcoming matches with odds yet. Weekend games usually appear by Friday.</div></div>`;
+    const started = s.legs.some((l) => l.kickoff && Date.parse(l.kickoff) < now);
+    return `<div class="card slip">
+      <div class="slip-head">
+        <div><div class="slip-target">${s.target} odds</div><div class="note">${s.legs.length} selections · total <b>${s.total_odds.toFixed(2)}</b></div></div>
+        <div class="slip-chance"><b>${pct(s.chance, s.chance < 0.1 ? 1 : 0)}</b><small>chance all win</small></div>
+      </div>
+      ${started ? `<div class="warn">Some of these games have already kicked off. The list refreshes every morning.</div>` : ""}
+      <div class="legs">${s.legs.map((l) => {
+        const k = l.kickoff ? new Date(l.kickoff).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
+          : new Date(l.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+        return `<div class="leg"><div><div class="leg-pick">${esc(l.pick)}</div>
+          <div class="note">${compMeta(l.comp)?.icon || "⚽"} ${esc(l.home)} v ${esc(l.away)} · ${esc(k)}</div></div>
+          <div class="leg-odds"><b>${l.odds.toFixed(2)}${l.estimated ? "*" : ""}</b><small>${pct(l.prob)}</small></div></div>`;
+      }).join("")}</div>
+      <div class="note">Stake 100 → returns ${Math.round(100 * s.total_odds).toLocaleString()} if all win. Average return per 100 staked: <b>${Math.round(100 * s.expected_return)}</b>${s.expected_return < 1 ? " (below 100 = loses money on average)" : ""}.</div>
+    </div>`;
+  }).join("");
+  $("#slips").innerHTML = `<div class="info">🎟️ Each slip is the combination of upcoming selections with the <b>highest chance of all winning</b> for that total odds. Chances use the model + bookmaker odds (the most accurate version in testing). Built ${esc(when)} from ${d.matches_considered} matches.</div>
+    ${cards}
+    <div class="warn">Be honest with yourself: more odds = much lower chance. Every extra selection also adds the bookmaker's margin, so accumulators lose more on average than single bets. * = double-chance odds estimated from the 1X2 prices; check your bookmaker's real price. Odds move, so check them before you bet, and stake only what you can afford to lose.</div>`;
+}
+
 // ---------- ACCURACY ----------
 function renderAccuracy() {
   const rep = S.meta.report;
@@ -370,6 +406,9 @@ function renderAccuracy() {
         return `<div class="band ${lo >= th ? "hi" : ""}"><span>${b.band}</span><div class="track"><i style="width:${b.hit_rate * 100}%"></i></div><b>${pct(b.hit_rate, 1)}</b></div>`;
       }).join("")}
       <div class="note">Green rows = strong picks. Sample sizes: ${r.confidence_bands.map((b) => `${b.band} ${b.matches}`).join(" · ")}</div>
+      ${r.market?.kept ? `<div class="info">📈 With bookmaker odds included (model + odds), accuracy on ${r.market.test_matches.toLocaleString()} test matches was <b>${pct(r.market.scores.model_plus_odds.accuracy, 1)}</b>, vs ${pct(r.market.scores.model.accuracy, 1)} for the model alone and ${pct(r.market.scores.bookmaker.accuracy, 1)} for the bookmakers. Strong picks with odds: ${pct(S.meta.strong_with_odds?.[kind] ?? th)}+ confidence.</div>` : ""}
+      ${r.market_over25?.kept ? `<div class="info">⚽ Over 2.5 with bookmaker odds: ${pct(r.market_over25.scores.model_plus_odds.accuracy, 1)} (model alone ${pct(r.market_over25.scores.model.accuracy, 1)}).</div>` : ""}
+      ${r.market_note ? `<div class="note">${esc(r.market_note)}</div>` : ""}
       ${r.lineup_effect ? `<div class="info">👥 Line-ups: on ${r.lineup_effect.matches.toLocaleString()} test matches where both XIs were known, accuracy went from ${pct(r.lineup_effect.accuracy_without, 1)} (form only) to ${pct(r.lineup_effect.accuracy_with, 1)}.</div>` : ""}
       ${r.backtest?.bets ? `<div class="warn">Honest backtest: betting every "value" edge over 5% at average odds gave ${r.backtest.bets.toLocaleString()} bets, ${pct(r.backtest.win_rate)} won, ROI ${(r.backtest.roi * 100).toFixed(1)}%. No free model reliably beats the bookmakers. Use strong picks and stake small.</div>` : ""}
     </div>`;
@@ -397,6 +436,7 @@ function initTabs() {
   const d = new Date(S.meta.data_until + "T12:00:00");
   $("#dataStamp").textContent = `Data to ${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} · ${S.meta.matches.toLocaleString()} matches`;
   renderAccuracy();
+  initSlips();
   await initPredict();
   initFixtures().catch(() => ($("#fxList").innerHTML = `<div class="card empty">Fixtures unavailable.</div>`));
 })();
