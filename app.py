@@ -469,9 +469,12 @@ with tab_slips:
         st.caption(style["desc"])
         fam_name = {"result": "Result", "chance": "Double chance / handicap", "goals": "Goals"}
         for sl in style["slips"]:
-            st.markdown(f"### {sl['target']} odds")
+            strict = (sl.get("min_leg_prob") or 0) >= 0.8
+            st.markdown(f"### {sl['target']} odds" + (f"  ·  every pick {sl['min_leg_prob']:.0%}+" if strict else ""))
             if not sl["legs"]:
-                st.caption("Not enough upcoming matches with odds for this style yet. Weekend games usually appear by Friday.")
+                st.caption((f"Not enough selections with an {sl['min_leg_prob']:.0%}+ chance in this style right now. "
+                            if strict else "Not enough upcoming matches with odds for this style yet. ")
+                           + "Weekend games usually appear by Friday.")
                 continue
             c1, c2, c3 = st.columns(3)
             c1.metric("Total odds", f"{sl['total_odds']:.2f}")

@@ -408,12 +408,13 @@ async function initSlips() {
 
 function slipCard(s) {
   const now = Date.now();
-  if (!s.legs.length) return `<div class="card slip"><div class="slip-head"><div class="slip-target">${s.target} odds</div></div>
-    <div class="note">Not enough upcoming matches with odds for this style yet. Weekend games usually appear by Friday.</div></div>`;
+  const rule = s.min_leg_prob >= 0.8 ? `<span class="tag-safe">every pick ${pct(s.min_leg_prob)}+</span>` : "";
+  if (!s.legs.length) return `<div class="card slip"><div class="slip-head"><div class="slip-target">${s.target} odds ${rule}</div></div>
+    <div class="note">${s.min_leg_prob >= 0.8 ? `Not enough selections with an ${pct(s.min_leg_prob)}+ chance in this style right now.` : "Not enough upcoming matches with odds for this style yet."} Weekend games usually appear by Friday.</div></div>`;
   const started = s.legs.some((l) => l.kickoff && Date.parse(l.kickoff) < now);
   return `<div class="card slip">
     <div class="slip-head">
-      <div><div class="slip-target">${s.target} odds</div><div class="note">${s.legs.length} selections · total <b>${s.total_odds.toFixed(2)}</b></div></div>
+      <div><div class="slip-target">${s.target} odds ${rule}</div><div class="note">${s.legs.length} selections · total <b>${s.total_odds.toFixed(2)}</b></div></div>
       <div class="slip-chance"><b>${pct(s.chance, s.chance < 0.1 ? 1 : 0)}</b><small>chance all win</small></div>
     </div>
     ${started ? `<div class="warn">Some of these games have already kicked off. The list refreshes every morning.</div>` : ""}
@@ -437,6 +438,7 @@ function renderSlips() {
     <div class="chips" id="slipChips">${d.styles.map((x) => `<button class="chip ${x.key === style.key ? "on" : ""}" data-k="${x.key}">${esc(x.name)}</button>`).join("")}</div>
     <div class="note" style="margin:6px 0 12px">${esc(style.desc)}</div>
     ${style.slips.map(slipCard).join("")}
+    <div class="note" style="margin-bottom:10px">5 and 10-odds slips only use selections with an 80%+ chance each. Safer picks pay less, so they need more selections, and the whole slip still has a modest chance.</div>
     <div class="warn">Be honest with yourself: more odds = much lower chance. Every extra selection also adds the bookmaker's margin, so accumulators lose more on average than single bets. * = estimated from the 1X2 prices; check your bookmaker's real price. Odds move, so check them before you bet, and stake only what you can afford to lose.</div>`;
   $("#slipChips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.slipStyle = b.dataset.k; renderSlips(); }));
 }

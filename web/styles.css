@@ -346,3 +346,5 @@ body { overflow-x: clip; }
 .pick-pop.sheet .pick-opt { cursor: pointer; }
 .pick-pop.sheet .pick-list { max-height: 68vh; max-height: 68dvh; -webkit-overflow-scrolling: touch; }
 .neg-t { color: var(--loss); }
+.tag-safe { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px;
+  font-weight: 800; letter-spacing: .02em; color: var(--lime-ink); background: var(--lime); }
