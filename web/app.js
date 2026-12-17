@@ -8,7 +8,9 @@ const COLORS = { H: "var(--home)", D: "var(--draw)", A: "var(--away)" };
 const S = { meta: null, comps: {}, comp: null, fixtures: null, fxFilter: "All" };
 
 async function getJSON(url) {
-  const r = await fetch(url);
+  // tag data files with the export time so browsers don't mix new page code with old cached data
+  if (S.meta?.exported_at && url.startsWith("/data/") && !url.endsWith("meta.json")) url += `?v=${encodeURIComponent(S.meta.exported_at)}`;
+  const r = await fetch(url, url.endsWith("meta.json") ? { cache: "no-cache" } : undefined);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json();
 }
@@ -357,6 +359,8 @@ function renderFixtures() {
 // ---------- SLIPS ----------
 async function initSlips() {
   try { S.slips = await getJSON("/data/slips.json"); } catch { $("#slips").innerHTML = `<div class="card empty">Slips not available.</div>`; return; }
+  if (!S.slips.styles && S.slips.slips)   // older data format: one list of slips
+    S.slips.styles = [{ key: "best", name: "Best chance", desc: "The highest chance of all winning.", slips: S.slips.slips }];
   S.slipStyle = S.slips.styles?.[0]?.key;
   renderSlips();
 }
