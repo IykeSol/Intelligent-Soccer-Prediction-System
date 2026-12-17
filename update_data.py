@@ -219,6 +219,8 @@ def main():
     if "--skip-lineups" not in sys.argv:
         print("\n--- 👥 STARTING LINE-UPS (ESPN) ---")
         lineups.download_lineups(name_map)
+        print("📊 Player match stats (for player importance)...")
+        lineups.download_player_stats()
 
     df = pd.concat([domestic, euro], ignore_index=True)
     df["neutral"] = df["neutral"].fillna(False).astype(bool) if "neutral" in df else False

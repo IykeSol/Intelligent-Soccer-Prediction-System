@@ -55,13 +55,33 @@ export function lineupMetrics(history, xi, params) {
   return { strength, missing };
 }
 
-export function lineupFeatures(h, a, center) {
+// Player importance (mirrors football_core.Lineups.importance): share of the team's attacking output
+// (last 10 games) covered by this XI, minus the typical share. contribs[k] = {player: output} for history[k].
+export function lineupImportance(history, contribs, xi, params) {
+  if (!xi || !xi.length || !contribs) return null;
+  const per = new Map(), xis = [];
+  let tot = 0;
+  history.forEach((h, k) => {
+    const c = contribs[k];
+    if (!c) return;
+    xis.push(h);
+    for (const [p, v] of Object.entries(c)) { per.set(p, (per.get(p) || 0) + v); tot += v; }
+  });
+  if (tot <= 0 || xis.length < params.min_history) return null;
+  const cov = (s) => s.reduce((acc, p) => acc + (per.get(String(p)) || 0), 0) / tot;
+  const mean = xis.reduce((acc, x) => acc + cov(x), 0) / xis.length;
+  return cov([...new Set(xi.map(String))]) - mean;
+}
+
+export function lineupFeatures(h, a, center, hi = null, ai = null) {
   const known = h && a ? 1 : 0;
+  const imp = known && hi !== null && ai !== null ? 1 : 0;
   const hs = h ? h.strength : center, as = a ? a.strength : center;
   const hm = h ? h.missing.length : 0, am = a ? a.missing.length : 0;
   return {
     lu_known: known, h_lu_str: (hs - center) * known, a_lu_str: (as - center) * known,
     h_lu_missing: hm * known, a_lu_missing: am * known, lu_str_diff: (hs - as) * known,
+    h_lu_imp: imp ? hi : 0, a_lu_imp: imp ? ai : 0,
   };
 }
 

@@ -61,6 +61,8 @@ def _player_stats(summary):
 
 def _stats_done():
     done = set()
+    if os.path.exists(STATS_FILE):   # the committed CSV counts as done (no full re-download on a fresh machine)
+        done |= set(pd.read_csv(STATS_FILE, usecols=["event_id"], dtype=str)["event_id"])
     if os.path.exists(STATS_RAW):
         with open(STATS_RAW, encoding="utf-8") as f:
             for line in f:
@@ -102,6 +104,8 @@ def build_player_stats_csv():
     if not os.path.exists(STATS_RAW):
         return None
     rows = []
+    old = pd.read_csv(STATS_FILE, dtype={"event_id": str, "team_id": str, "player_id": str}) \
+        if os.path.exists(STATS_FILE) else None
     with open(STATS_RAW, encoding="utf-8") as f:
         for line in f:
             rec = json.loads(line)
@@ -109,6 +113,8 @@ def build_player_stats_csv():
                 for pid, v in team.items():
                     rows.append([rec["id"], tid, pid, *v])
     df = pd.DataFrame(rows, columns=["event_id", "team_id", "player_id", "starter", "goals", "assists", "shots", "sot"])
+    if old is not None:
+        df = pd.concat([old[~old["event_id"].isin(set(df["event_id"]))], df], ignore_index=True)
     df.to_csv(STATS_FILE, index=False)
     print(f"✅ player stats for {df['event_id'].nunique()} matches saved to {STATS_FILE}")
     return df

@@ -44,6 +44,13 @@ Run both after each matchday (e.g. Monday and Thursday). `football_core.py` hold
   the highest chance of all winning. Accumulators lose more on average than single bets; each slip shows
   its chance and average return honestly.
 
+### ⚽ Player importance
+* `player_stats.csv` holds goals, assists, shots and shots on target per player for every match with
+  line-ups (ESPN, downloaded by `update_data.py`, only new matches after the first run).
+* With confirmed line-ups, the model gets each team's share of its usual attacking output that is in the XI
+  (negative = key attackers missing). Tested on unseen matches the gain was small (European log-loss
+  0.9460 → 0.9444, league unchanged); it was added at the owner's request.
+
 ### 🌐 Vercel website (`web/` folder)
 
 A fast, phone-friendly version of the app. It runs on Vercel and uses **the same trained model**.

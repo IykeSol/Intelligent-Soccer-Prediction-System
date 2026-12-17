@@ -345,3 +345,4 @@ body { overflow-x: clip; }
 .pick-pop.sheet .pick-search, .pick-pop.sheet .pick-list { cursor: auto; }
 .pick-pop.sheet .pick-opt { cursor: pointer; }
 .pick-pop.sheet .pick-list { max-height: 68vh; max-height: 68dvh; -webkit-overflow-scrolling: touch; }
+.neg-t { color: var(--loss); }

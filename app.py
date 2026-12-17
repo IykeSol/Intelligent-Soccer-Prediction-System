@@ -319,6 +319,10 @@ with tab_match:
                                   delta_color="inverse" if rpt[1] else "off")
                         if rpt[1]:
                             st.caption("Missing regulars: " + ", ".join(rpt[1]))
+                    imp = state.lineups.importance(team, frozenset(str(p[0]) for p in xi))
+                    if imp is not None:
+                        st.caption(f"⚽ Attacking output in this XI: **{imp:+.0%}** vs usual "
+                                   "(goals, assists, shots of the players starting)")
                     st.caption("Starting XI: " + ", ".join(f"{n} ({p})" for _, n, p in xi))
             lineup_note = "; ".join(
                 f"{t}: XI strength {r[0]:.0%}, missing regulars: {', '.join(r[1]) or 'none'}"

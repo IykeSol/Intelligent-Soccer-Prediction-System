@@ -32,7 +32,7 @@ from odds_feed import upcoming_with_odds
 from slips import build_slips, leg_probabilities
 
 OUT = os.path.join("web", "data")
-LU_COLS = ["lu_known", "h_lu_str", "a_lu_str", "h_lu_missing", "a_lu_missing", "lu_str_diff"]
+LU_COLS = ["lu_known", "h_lu_str", "a_lu_str", "h_lu_missing", "a_lu_missing", "lu_str_diff", "h_lu_imp", "a_lu_imp"]
 FD_CODES = {"E0": "Premier League", "SP1": "La Liga", "D1": "Bundesliga", "I1": "Serie A", "F1": "Ligue 1",
             "SC0": "Scottish Premiership", "N1": "Eredivisie", "B1": "Belgian Pro League", "P1": "Primeira Liga",
             "T1": "Super Lig", "G1": "Greek Super League"}
@@ -147,6 +147,7 @@ def team_block(state, team, ids):
         "form": {k: round(float(x[f"{k}_s"]), 3) for k in ("xgf", "xga", "sotf", "sota", "gf", "ga", "pts")},
         "recent": recent_rows(state, team), "usual": [[n, round(s, 2)] for n, s in state.usual_xi(team)],
         "espn": ids.get(team), "luh": [sorted(h) for h in hist],
+        "luc": state.lineups.contrib_history(team),   # attacking output per player, aligned with luh
         "pn": {p: state.lineups.names.get(p, p) for p in players},
     }
 
@@ -190,8 +191,10 @@ def check_lineup_formula(state, lin, report):
             ex = lin[kind]
             _, z_true, lh_true, la_true = ex.raw(state.features(h, a, False, hx, ax))
             _, z0, lh0, la0 = ex.raw(state.features(h, a, False))
-            f = _lineup_features(lineup_metrics(state.lineups.history(h), frozenset(p for p, _, _ in hx)),
-                                 lineup_metrics(state.lineups.history(a), frozenset(p for p, _, _ in ax)))
+            hs, as_ = frozenset(p for p, _, _ in hx), frozenset(p for p, _, _ in ax)
+            f = _lineup_features(lineup_metrics(state.lineups.history(h), hs), lineup_metrics(state.lineups.history(a), as_),
+                                 state.lineups.importance(h, hs), state.lineups.importance(a, as_))
+            assert f["h_lu_imp"] != 0 or f["a_lu_imp"] != 0 or tested > 0, "importance feature never set"
             w = ex.lineup_weights()
             raw = np.array([f[c] for c in LU_COLS])
             assert np.abs(z0[0] + np.array(w["result"]) @ raw - z_true[0]).max() < 1e-8, "line-up logits mismatch"

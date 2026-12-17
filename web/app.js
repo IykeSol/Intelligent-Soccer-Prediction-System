@@ -1,4 +1,4 @@
-import { lineupFeatures, lineupMetrics, predict } from "./model.js";
+import { lineupFeatures, lineupImportance, lineupMetrics, predict } from "./model.js";
 import { badge, makePicker } from "./picker.js";
 
 const $ = (s) => document.querySelector(s);
@@ -282,7 +282,11 @@ async function checkLineups(ctx) {
     const P = S.meta.lineup_params;
     const mh = lineupMetrics(ctx.comp.info[ctx.home].luh, data.home_xi.map((x) => x[0]), P);
     const ma = lineupMetrics(ctx.comp.info[ctx.away].luh, data.away_xi.map((x) => x[0]), P);
-    const feats = lineupFeatures(mh, ma, P.center);
+    const hInfo = ctx.comp.info[ctx.home], aInfo = ctx.comp.info[ctx.away];
+    const hi = lineupImportance(hInfo.luh, hInfo.luc, data.home_xi.map((x) => x[0]), P);
+    const ai = lineupImportance(aInfo.luh, aInfo.luc, data.away_xi.map((x) => x[0]), P);
+    const feats = lineupFeatures(mh, ma, P.center, hi, ai);
+    ctx.importance = { [ctx.home]: hi, [ctx.away]: ai };
     ctx.lineup = feats.lu_known ? feats : null;
     const nm = (t, id) => ctx.comp.info[t].pn[id] || id;
     ctx.lineupNote = [[ctx.home, mh], [ctx.away, ma]].filter(([, r]) => r)
@@ -290,6 +294,7 @@ async function checkLineups(ctx) {
     if (ctx.lineup) render(ctx, predictPair(ctx.comp, ctx.i, ctx.j, ctx.neutral, ctx.lineup, ctx.odds));
     const side = (t, xi, r) => `<div><b>${esc(t)}</b>
       ${r ? `<div><span class="strength">${pct(r.strength)}</span> <span class="note">usual-XI strength · ${r.missing.length ? `${r.missing.length} regular(s) missing` : "full strength"}</span></div>` : ""}
+      ${ctx.importance?.[t] != null ? `<div class="note">⚽ Attacking output in this XI: <b class="${ctx.importance[t] < -0.05 ? "neg-t" : ""}">${ctx.importance[t] >= 0 ? "+" : ""}${(ctx.importance[t] * 100).toFixed(0)}%</b> vs usual (goals, assists, shots of the players starting)</div>` : ""}
       <div class="xi">${xi.map(([, n, pos]) => `<span>${esc(n)}<small>${esc(pos)}</small></span>`).join("")}
       ${r ? r.missing.map((id) => `<span class="miss">✕ ${esc(nm(t, id))}</span>`).join("") : ""}</div></div>`;
     $("#lineupBody").innerHTML = `<div class="lu-status ok">✅ <div><b>Confirmed line-ups are in, and the prediction above includes them.</b></div></div>

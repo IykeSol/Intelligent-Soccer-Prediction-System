@@ -202,13 +202,16 @@ LINEUP_HISTORY = 10      # look at the team's last 10 starting XIs
 LINEUP_MIN_HISTORY = 5   # need at least 5 to judge who the regulars are
 REGULAR_SHARE = 0.6      # a "regular" started at least 6 of the last 10
 LINEUP_CENTER = 0.75     # typical XI strength, used to centre the feature
+# Player importance: a player's share of the team's attacking output over its last 10 games
+# (goals, assists, shots on target, shots from ESPN match stats, weighted roughly like expected goals).
+STATS_WEIGHTS = {"goals": 1.0, "assists": 0.7, "sot": 0.15, "shots": 0.05}
 
 
 class Lineups:
     """Starting XIs per team, in date order."""
 
-    def __init__(self, path="lineups.csv"):
-        self.by_team, self.names = {}, {}
+    def __init__(self, path="lineups.csv", stats_path="player_stats.csv"):
+        self.by_team, self.names, self.contrib = {}, {}, {}
         if not os.path.exists(path):
             return
         lu = pd.read_csv(path, dtype={"player_id": str, "event_id": str}, parse_dates=["date"])
@@ -218,6 +221,51 @@ class Lineups:
         for team in self.by_team:
             self.by_team[team].sort(key=lambda x: x[0])
         self.dates = {t: [x[0] for x in v] for t, v in self.by_team.items()}
+        self._load_stats(stats_path)
+
+    def _load_stats(self, stats_path):
+        """contrib[team][k] = {player_id: attacking output} for the team's k-th line-up (None if unknown)."""
+        if not os.path.exists(stats_path):
+            return
+        ps = pd.read_csv(stats_path, dtype={"event_id": str, "team_id": str, "player_id": str})
+        ps["c"] = sum(ps[k] * w for k, w in STATS_WEIGHTS.items())
+        ps = ps.sort_values(["event_id", "team_id"], kind="stable")
+        ev, tm = ps["event_id"].to_numpy(str), ps["team_id"].to_numpy(str)
+        pid, c = ps["player_id"].to_numpy(str), ps["c"].to_numpy(float)
+        cut = np.flatnonzero(np.r_[True, (ev[1:] != ev[:-1]) | (tm[1:] != tm[:-1]), True])
+        by_event = {}
+        for a, b in zip(cut[:-1], cut[1:]):
+            by_event.setdefault(ev[a], []).append(dict(zip(pid[a:b].tolist(), c[a:b].tolist())))
+        for team, lst in self.by_team.items():
+            self.contrib[team] = [next((d for d in by_event.get(eid, []) if len(xi & d.keys()) >= 6), None)
+                                  for _, eid, xi in lst]
+
+    def importance(self, team, xi, before_index=None):
+        """Share of the team's usual attacking output covered by this XI, minus the typical share
+        (negative = important attackers missing). None if there is too little history."""
+        lst, cl = self.by_team.get(team, []), self.contrib.get(team)
+        if not cl or not xi:
+            return None
+        end = len(lst) if before_index is None else before_index
+        per, tot, xis = {}, 0.0, []
+        for k in range(max(0, end - LINEUP_HISTORY), end):
+            c = cl[k]
+            if c is None:
+                continue
+            xis.append(lst[k][2])
+            for p, v in c.items():
+                per[p] = per.get(p, 0.0) + v
+                tot += v
+        if tot <= 0 or len(xis) < LINEUP_MIN_HISTORY:
+            return None
+        cov = lambda s: sum(per.get(p, 0.0) for p in s) / tot
+        return cov(xi) - float(np.mean([cov(x) for x in xis]))
+
+    def contrib_history(self, team):
+        """Contributions aligned with history(team) (for the website export)."""
+        cl = self.contrib.get(team) or []
+        n = len(self.history(team))
+        return cl[len(cl) - n:] if n else []
 
     def __bool__(self):
         return bool(self.by_team)
@@ -250,23 +298,27 @@ def lineup_metrics(history, xi):
     return strength, missing
 
 
-def _lineup_features(h, a):
-    """h, a: results of lineup_metrics (or None). Zero when either line-up is unknown."""
+def _lineup_features(h, a, hi=None, ai=None):
+    """h, a: results of lineup_metrics (or None); hi, ai: Lineups.importance (or None).
+    Zero when either line-up is unknown."""
     known = float(h is not None and a is not None)
+    imp = known * float(hi is not None and ai is not None)
     hs, hm = (h[0], len(h[1])) if h else (LINEUP_CENTER, 0)
     as_, am = (a[0], len(a[1])) if a else (LINEUP_CENTER, 0)
     return {"lu_known": known, "h_lu_str": (hs - LINEUP_CENTER) * known, "a_lu_str": (as_ - LINEUP_CENTER) * known,
-            "h_lu_missing": hm * known, "a_lu_missing": am * known, "lu_str_diff": (hs - as_) * known}
+            "h_lu_missing": hm * known, "a_lu_missing": am * known, "lu_str_diff": (hs - as_) * known,
+            "h_lu_imp": (hi or 0.0) * imp, "a_lu_imp": (ai or 0.0) * imp}
 
 
 def _lineup_block(df, lineups):
     rows = []
     for d, h, a in zip(df["date"], df["home_team"], df["away_team"]):
-        res = []
+        res, imp = [], []
         for t in (h, a):
             i = lineups.index_on(t, d) if lineups else None
             res.append(None if i is None else lineup_metrics(lineups.history(t, i), lineups.by_team[t][i][2]))
-        rows.append(_lineup_features(*res))
+            imp.append(None if i is None else lineups.importance(t, lineups.by_team[t][i][2], i))
+        rows.append(_lineup_features(*res, *imp))
     return pd.DataFrame(rows, index=df.index)
 
 
@@ -346,9 +398,13 @@ class LiveState:
         f = _pair_features(hs, as_, self.elo(home), self.elo(away), self.league_strength(home),
                            self.league_strength(away), neutral, float(np.mean(vals)) if vals else 0.0,
                            float(len(vals)))
-        mh = lineup_metrics(self.lineups.history(home), frozenset(str(p[0]) for p in home_xi)) if home_xi else None
-        ma = lineup_metrics(self.lineups.history(away), frozenset(str(p[0]) for p in away_xi)) if away_xi else None
-        f.update(_lineup_features(mh, ma))
+        hx = frozenset(str(p[0]) for p in home_xi) if home_xi else None
+        ax = frozenset(str(p[0]) for p in away_xi) if away_xi else None
+        mh = lineup_metrics(self.lineups.history(home), hx) if hx else None
+        ma = lineup_metrics(self.lineups.history(away), ax) if ax else None
+        hi = self.lineups.importance(home, hx) if hx else None
+        ai = self.lineups.importance(away, ax) if ax else None
+        f.update(_lineup_features(mh, ma, hi, ai))
         return pd.DataFrame([{k: float(v) for k, v in f.items()}])
 
     def recent(self, team, n=5):
