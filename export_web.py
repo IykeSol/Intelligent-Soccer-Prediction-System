@@ -1,0 +1,307 @@
+"""
+Exports the trained model's predictions and team data for the Vercel website (web/ folder).
+
+The website does NOT contain its own model. This script runs the real trained model
+(model_bundle.joblib) on every possible pairing in every competition and saves the raw outputs.
+The site then only does the final, fixed maths (softmax, Poisson score grid), exactly as app.py does.
+
+Built-in safety checks (the export fails loudly if any of these is off):
+  1. the saved outputs reproduce model.predict_proba / predict for every pairing
+  2. the line-up adjustment used by the site reproduces Python's prediction with real line-ups
+  3. web/selftest.json is written so `node web/test-model.mjs` can confirm the JavaScript maths
+     gives the same probabilities and goals markets as Python
+
+Usage (after update_data.py and train_model.py):   python export_web.py
+"""
+import io
+import json
+import os
+import re
+from datetime import datetime
+
+import joblib
+import numpy as np
+import pandas as pd
+import requests
+
+from football_core import (BIG5, EUROPE_COMPS, LINEUP_CENTER, LINEUP_HISTORY, LINEUP_MIN_HISTORY, REGULAR_SHARE,
+                           LiveState, Lineups, load_matches, markets_from_matrix, score_matrix)
+from lineups import LINEUP_COMPS, RAW_FILE, load_name_map
+
+OUT = os.path.join("web", "data")
+LU_COLS = ["lu_known", "h_lu_str", "a_lu_str", "h_lu_missing", "a_lu_missing", "lu_str_diff"]
+FD_CODES = {"E0": "Premier League", "SP1": "La Liga", "D1": "Bundesliga", "I1": "Serie A", "F1": "Ligue 1",
+            "SC0": "Scottish Premiership", "N1": "Eredivisie", "B1": "Belgian Pro League", "P1": "Primeira Liga",
+            "T1": "Super Lig", "G1": "Greek Super League"}
+ICONS = {"Champions League": "🏆", "Europa League": "🟠", "Conference League": "🟢"}
+TOL = 1e-9
+
+
+def slugify(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def r6(x):
+    return float(f"{x:.10g}")
+
+
+class LinearExport:
+    """Raw linear outputs of the trained pipelines (logits for results, log-rates for goals)."""
+
+    def __init__(self, models):
+        self.models, self.features = models, models["features"]
+        self.res, self.gh, self.ga = models["result_model"], models["home_goals"], models["away_goals"]
+        for p in (self.res, self.gh, self.ga):
+            assert [s[0] for s in p.steps] == ["standardscaler", p.steps[1][0]], "unexpected model pipeline"
+        assert type(self.res[-1]).__name__ == "LogisticRegression", "website export needs the logistic model"
+        self.classes = list(self.res[-1].classes_)
+        assert self.classes == ["A", "D", "H"]
+
+    def raw(self, X):
+        X = X.reindex(columns=self.features, fill_value=0.0)
+        z = self.res.decision_function(X)                               # (n, 3) logits, A D H
+        lh = self.gh[-1]._linear_predictor(self.gh[0].transform(X))     # log of expected home goals
+        la = self.ga[-1]._linear_predictor(self.ga[0].transform(X))
+        return X, z, lh, la
+
+    def check(self, X, z, lh, la):
+        p = self.res.predict_proba(X)
+        e = np.exp(z - z.max(1, keepdims=True))
+        assert np.abs(e / e.sum(1, keepdims=True) - p).max() < TOL, "softmax(logits) != predict_proba"
+        assert np.abs(np.exp(lh) - self.gh.predict(X)).max() < TOL, "home goals mismatch"
+        assert np.abs(np.exp(la) - self.ga.predict(X)).max() < TOL, "away goals mismatch"
+
+    def lineup_weights(self):
+        """How each raw line-up feature moves the logits / log-rates (coef / scale)."""
+        idx = [self.features.index(c) for c in LU_COLS]
+        out = {"features": LU_COLS}
+        for key, pipe in (("result", self.res), ("home_goals", self.gh), ("away_goals", self.ga)):
+            scale = pipe[0].scale_[idx]
+            coef = np.atleast_2d(pipe[-1].coef_)[:, idx] / scale
+            out[key] = coef.tolist() if key == "result" else coef[0].tolist()
+        return out
+
+
+def recent_rows(state, team, n=5):
+    rows = []
+    for _, m in state.recent(team, n).iterrows():
+        home = m["home_team"] == team
+        g = lambda a, b: (m[a], m[b]) if home else (m[b], m[a])
+        gf, ga = g("home_score", "away_score")
+        xf, xa = g("home_xg", "away_xg")
+        sf, sa = g("home_sot", "away_sot")
+        rows.append({"d": m["date"].strftime("%Y-%m-%d"), "v": "H" if home else "A",
+                     "o": m["away_team"] if home else m["home_team"], "gf": int(gf), "ga": int(ga),
+                     "xf": None if pd.isna(xf) else round(float(xf), 2), "xa": None if pd.isna(xa) else round(float(xa), 2),
+                     "real": str(m.get("xg_is_real", False)) == "True", "sf": None if pd.isna(sf) else int(sf),
+                     "sa": None if pd.isna(sa) else int(sa), "c": m["league"]})
+    return rows
+
+
+def espn_ids():
+    """Our team name -> ESPN team id (for live line-ups)."""
+    ids = {}
+    for eid, name in load_name_map().items():
+        ids.setdefault(name, str(eid))
+    if os.path.exists(RAW_FILE):
+        with open(RAW_FILE, encoding="utf-8") as f:
+            for line in f:
+                rec = json.loads(line)
+                for side in ("home", "away"):
+                    ids.setdefault(rec[f"{side}_name"], str(rec[f"{side}_id"]))
+    return ids
+
+
+def team_block(state, team, ids):
+    x = state.form.loc[team]
+    hist = state.lineups.history(team)
+    players = sorted({p for h in hist for p in h})
+    return {
+        "elo": round(state.elo(team), 1), "league": state.league_of(team),
+        "strength": round(state.league_strength(team), 1),
+        "form": {k: round(float(x[f"{k}_s"]), 3) for k in ("xgf", "xga", "sotf", "sota", "gf", "ga", "pts")},
+        "recent": recent_rows(state, team), "usual": [[n, round(s, 2)] for n, s in state.usual_xi(team)],
+        "espn": ids.get(team), "luh": [sorted(h) for h in hist],
+        "pn": {p: state.lineups.names.get(p, p) for p in players},
+    }
+
+
+def export_comp(state, lin, comp, teams, ids, neutral_too, report):
+    kind = "europe" if comp in EUROPE_COMPS else "league"
+    ex = lin[kind]
+    n = len(teams)
+    pairs = [(h, a) for h in teams for a in teams if h != a]
+    out = {"name": comp, "kind": kind, "teams": teams, "info": {t: team_block(state, t, ids) for t in teams}}
+    for neutral in ([False, True] if neutral_too else [False]):
+        X = pd.concat([state.features(h, a, neutral) for h, a in pairs], ignore_index=True)
+        X, z, lh, la = ex.raw(X)
+        ex.check(X, z, lh, la)
+        report["pairs"] += len(pairs)
+        grid = [[None] * n for _ in range(n)]
+        for k, (h, a) in enumerate(pairs):
+            grid[teams.index(h)][teams.index(a)] = [r6(v) for v in (*z[k], lh[k], la[k])]
+        out["neutral_grid" if neutral else "grid"] = grid
+    h2h = {}
+    for i, h in enumerate(teams):
+        for j, a in enumerate(teams):
+            if i < j:
+                m = state.head_to_head(h, a, 10)
+                if len(m):
+                    h2h[f"{i}|{j}"] = [[r["date"].strftime("%Y-%m-%d"), r["home_team"], int(r["home_score"]),
+                                        int(r["away_score"]), r["away_team"], r["league"]] for _, r in m.iterrows()]
+    out["h2h"] = h2h
+    return out
+
+
+def check_lineup_formula(state, lin, report):
+    """Real past line-ups: Python prediction with XIs == site formula (base + weights · raw line-up features)."""
+    from football_core import _lineup_features, lineup_metrics
+    tested = 0
+    for comp, kind in (("Premier League", "league"), ("Champions League", "europe")):
+        teams = [t for t in state.teams(comp) if t in state.form.index and len(state.lineups.history(t)) >= 6]
+        for h, a in list(zip(teams, teams[1:] + teams[:1]))[:8]:
+            hx = [(p, "", "") for p in state.lineups.by_team[h][-1][2]]
+            ax = [(p, "", "") for p in state.lineups.by_team[a][-2][2]]
+            ex = lin[kind]
+            _, z_true, lh_true, la_true = ex.raw(state.features(h, a, False, hx, ax))
+            _, z0, lh0, la0 = ex.raw(state.features(h, a, False))
+            f = _lineup_features(lineup_metrics(state.lineups.history(h), frozenset(p for p, _, _ in hx)),
+                                 lineup_metrics(state.lineups.history(a), frozenset(p for p, _, _ in ax)))
+            w = ex.lineup_weights()
+            raw = np.array([f[c] for c in LU_COLS])
+            assert np.abs(z0[0] + np.array(w["result"]) @ raw - z_true[0]).max() < 1e-8, "line-up logits mismatch"
+            assert abs(lh0[0] + np.dot(w["home_goals"], raw) - lh_true[0]) < 1e-8, "line-up goals mismatch"
+            assert abs(la0[0] + np.dot(w["away_goals"], raw) - la_true[0]) < 1e-8, "line-up goals mismatch"
+            tested += 1
+    report["lineup_checks"] = tested
+
+
+def selftest(state, lin, comps_out):
+    """Reference values from Python for the JavaScript test (web/test-model.mjs)."""
+    cases = []
+    rng = np.random.default_rng(7)
+    for slug, comp in comps_out.items():
+        teams = comp["teams"]
+        for _ in range(4):
+            i, j = rng.choice(len(teams), 2, replace=False)
+            h, a = teams[i], teams[j]
+            models = state_models[comp["kind"]]
+            X = state.features(h, a, False).reindex(columns=models["features"], fill_value=0.0)
+            p = models["result_model"].predict_proba(X)[0]
+            lam_h, lam_a = float(models["home_goals"].predict(X)[0]), float(models["away_goals"].predict(X)[0])
+            mk = markets_from_matrix(score_matrix(lam_h, lam_a))
+            cases.append({"comp": slug, "home": h, "away": a, "A": p[0], "D": p[1], "H": p[2], "lam_h": lam_h,
+                          "lam_a": lam_a, "markets": {k: float(v) for k, v in mk.items()}})
+    # Cases with real starting XIs, to test the JavaScript line-up maths too
+    for slug in ("premier-league", "champions-league", "la-liga"):
+        comp = comps_out.get(slug)
+        if not comp:
+            continue
+        models = state_models[comp["kind"]]
+        teams = [t for t in comp["teams"] if len(state.lineups.by_team.get(t, [])) >= 8]
+        for h, a in list(zip(teams, teams[1:]))[:4]:
+            hx = sorted(state.lineups.by_team[h][-3][2])
+            ax = sorted(state.lineups.by_team[a][-4][2])
+            X = state.features(h, a, False, [(p, "", "") for p in hx], [(p, "", "") for p in ax])
+            X = X.reindex(columns=models["features"], fill_value=0.0)
+            p = models["result_model"].predict_proba(X)[0]
+            lam_h, lam_a = float(models["home_goals"].predict(X)[0]), float(models["away_goals"].predict(X)[0])
+            cases.append({"comp": slug, "home": h, "away": a, "home_xi": hx, "away_xi": ax, "A": p[0], "D": p[1],
+                          "H": p[2], "lam_h": lam_h, "lam_a": lam_a})
+    return cases
+
+
+def fixtures(state, lin):
+    rows = []
+    if os.path.exists("upcoming_europe.csv"):
+        eu = pd.read_csv("upcoming_europe.csv", parse_dates=["date"])
+        for _, f in eu.iterrows():
+            rows.append((f["date"], f["league"], f["home_team"], f["away_team"], bool(f.get("neutral", False)), {}))
+    try:
+        r = requests.get("https://football-data.co.uk/fixtures.csv", timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+        fx = pd.read_csv(io.StringIO(r.content.decode("utf-8-sig", errors="replace")))
+        fx = fx[fx["Div"].isin(FD_CODES)]
+        for _, f in fx.iterrows():
+            rows.append((pd.to_datetime(f["Date"], dayfirst=True), FD_CODES[f["Div"]], f["HomeTeam"], f["AwayTeam"],
+                         False, {k: f.get(f"Avg{k}") for k in ("H", "D", "A")}))
+    except Exception as e:
+        print(f"   ⚠️  league fixtures not available ({e.__class__.__name__})")
+    out = []
+    for d, comp, h, a, neutral, odds in rows:
+        if h not in state.form.index or a not in state.form.index:
+            continue
+        kind = "europe" if comp in EUROPE_COMPS else "league"
+        X, z, lh, la = lin[kind].raw(state.features(h, a, neutral))
+        out.append({"date": d.strftime("%Y-%m-%d"), "comp": comp, "kind": kind, "home": h, "away": a,
+                    "neutral": neutral, "raw": [r6(v) for v in (*z[0], lh[0], la[0])],
+                    "odds": {k: (None if v is None or pd.isna(v) else float(v)) for k, v in odds.items()}})
+    return sorted(out, key=lambda r: r["date"])
+
+
+def strong_threshold(rep):
+    th = 0.75
+    for b in reversed(rep.get("confidence_bands", [])):
+        if b["hit_rate"] >= 0.70 and b["matches"] >= 50:
+            th = float(b["band"].split("-")[0].rstrip("%")) / 100
+        else:
+            break
+    return th
+
+
+def main():
+    global state_models
+    print("--- 🌐 EXPORTING MODEL OUTPUTS FOR THE WEBSITE ---")
+    bundle = joblib.load("model_bundle.joblib")
+    state_models = {"league": bundle["league"], "europe": bundle["europe"]}
+    state = LiveState(load_matches(), Lineups())
+    lin = {k: LinearExport(bundle[k]) for k in ("league", "europe")}
+    ids = espn_ids()
+    os.makedirs(os.path.join(OUT, "comp"), exist_ok=True)
+
+    present = set(state.df["league"].unique())
+    order = [c for c in EUROPE_COMPS if c in present] + [c for c in BIG5 if c in present] + \
+        sorted(present - set(BIG5) - set(EUROPE_COMPS))
+    report = {"pairs": 0}
+    comps_meta, comps_out = [], {}
+    for comp in order:
+        teams = [t for t in state.teams(comp) if t in state.form.index]
+        if len(teams) < 2:
+            continue
+        data = export_comp(state, lin, comp, teams, ids, comp in EUROPE_COMPS, report)
+        slug = slugify(comp)
+        comps_out[slug] = data
+        with open(os.path.join(OUT, "comp", f"{slug}.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f, separators=(",", ":"), ensure_ascii=False)
+        comps_meta.append({"name": comp, "slug": slug, "kind": data["kind"], "icon": ICONS.get(comp, "⚽"),
+                           "teams": len(teams), "lineups": LINEUP_COMPS.get(comp)})
+        print(f"   ✅ {comp}: {len(teams)} teams")
+
+    check_lineup_formula(state, lin, report)
+    rep = bundle["report"]
+    meta = {
+        "data_until": str(state.df["date"].max().date()), "trained_at": rep["trained_at"],
+        "exported_at": datetime.now().isoformat(timespec="minutes"), "matches": int(len(state.df)),
+        "competitions": comps_meta, "report": rep,
+        "strong": {"league": strong_threshold(rep["league"]), "europe": strong_threshold(rep["europe"])},
+        "lineup_model": {k: lin[k].lineup_weights() for k in lin},
+        "lineup_params": {"history": LINEUP_HISTORY, "min_history": LINEUP_MIN_HISTORY,
+                          "regular_share": REGULAR_SHARE, "center": LINEUP_CENTER},
+        "score_model": {"max_goals": 10, "rho": -0.05},
+    }
+    with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, separators=(",", ":"), ensure_ascii=False)
+    fx = fixtures(state, lin)
+    with open(os.path.join(OUT, "fixtures.json"), "w", encoding="utf-8") as f:
+        json.dump(fx, f, separators=(",", ":"), ensure_ascii=False)
+    with open(os.path.join("web", "selftest.json"), "w", encoding="utf-8") as f:
+        json.dump(selftest(state, lin, comps_out), f)
+
+    print(f"\n🔒 Checks passed: {report['pairs']:,} pairings reproduce the Python model exactly, "
+          f"{report['lineup_checks']} real line-up cases match")
+    print(f"📅 {len(fx)} upcoming fixtures exported")
+    print(f"💾 Website data written to {OUT}/  (now run: node web/test-model.mjs)")
+
+
+if __name__ == "__main__":
+    main()

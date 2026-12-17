@@ -1,0 +1,120 @@
+{
+  "trained_at": "2026-12-17T15:34",
+  "data_until": "2026-12-16",
+  "league": {
+    "matches": 32069,
+    "test_matches": 4786,
+    "result_model": "logistic",
+    "candidates": {
+      "logistic": {
+        "log_loss": 0.9771,
+        "accuracy": 0.5274
+      },
+      "boosting": {
+        "log_loss": 0.9808,
+        "accuracy": 0.5253
+      }
+    },
+    "bookmaker": {
+      "log_loss": 0.9666,
+      "accuracy": 0.5347,
+      "model_accuracy_same_games": 0.5274
+    },
+    "confidence_bands": [
+      {
+        "band": "0%-45%",
+        "matches": 1605,
+        "hit_rate": 0.402
+      },
+      {
+        "band": "45%-55%",
+        "matches": 1298,
+        "hit_rate": 0.475
+      },
+      {
+        "band": "55%-65%",
+        "matches": 947,
+        "hit_rate": 0.581
+      },
+      {
+        "band": "65%-75%",
+        "matches": 611,
+        "hit_rate": 0.732
+      },
+      {
+        "band": "75%-100%",
+        "matches": 325,
+        "hit_rate": 0.818
+      }
+    ],
+    "over25_accuracy": 0.5715,
+    "btts_accuracy": 0.5501,
+    "backtest": {
+      "bets": 2760,
+      "roi": -0.1145,
+      "win_rate": 0.2822
+    },
+    "lineup_effect": {
+      "matches": 2390,
+      "accuracy_without": 0.5272,
+      "accuracy_with": 0.5234,
+      "log_loss_without": 0.9872,
+      "log_loss_with": 0.9864
+    }
+  },
+  "europe": {
+    "matches": 4533,
+    "test_matches": 803,
+    "result_model": "logistic",
+    "candidates": {
+      "logistic": {
+        "log_loss": 0.946,
+        "accuracy": 0.5803
+      },
+      "boosting": {
+        "log_loss": 0.9679,
+        "accuracy": 0.5729
+      }
+    },
+    "baseline": {
+      "log_loss": 0.9535,
+      "accuracy": 0.5679
+    },
+    "confidence_bands": [
+      {
+        "band": "0%-45%",
+        "matches": 171,
+        "hit_rate": 0.427
+      },
+      {
+        "band": "45%-55%",
+        "matches": 182,
+        "hit_rate": 0.516
+      },
+      {
+        "band": "55%-65%",
+        "matches": 191,
+        "hit_rate": 0.628
+      },
+      {
+        "band": "65%-75%",
+        "matches": 151,
+        "hit_rate": 0.616
+      },
+      {
+        "band": "75%-100%",
+        "matches": 108,
+        "hit_rate": 0.796
+      }
+    ],
+    "over25_accuracy": 0.6127,
+    "btts_accuracy": 0.5417,
+    "lineup_effect": {
+      "matches": 701,
+      "accuracy_without": 0.5849,
+      "accuracy_with": 0.5963,
+      "log_loss_without": 0.9305,
+      "log_loss_with": 0.9283
+    }
+  }
+}

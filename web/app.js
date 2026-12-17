@@ -1,0 +1,394 @@
+import { lineupFeatures, lineupMetrics, predict } from "./model.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
+const COLORS = { H: "var(--home)", D: "var(--draw)", A: "var(--away)" };
+
+const S = { meta: null, comps: {}, comp: null, fixtures: null, fxFilter: "All" };
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+}
+async function loadComp(slug) {
+  return (S.comps[slug] ??= await getJSON(`/data/comp/${slug}.json`));
+}
+const compMeta = (name) => S.meta.competitions.find((c) => c.name === name);
+
+function label(p, kind) {
+  const best = ["H", "D", "A"].reduce((a, b) => (p[b] > p[a] ? b : a));
+  const conf = p[best];
+  const strong = conf >= S.meta.strong[kind];
+  return { best, conf, strong, tier: strong ? "strong" : conf >= 0.5 ? "lean" : "none",
+    text: strong ? "Strong pick" : conf >= 0.5 ? "Lean" : "No clear favourite" };
+}
+
+function edgeHTML(prob, odds) {
+  if (!odds || odds <= 1) return "";
+  const e = prob * odds - 1;
+  return `<span class="edge ${e > 0.05 ? "pos" : e > 0 ? "flat" : "neg"}">edge ${e >= 0 ? "+" : ""}${(e * 100).toFixed(1)}%</span>`;
+}
+
+function ring(conf, strong) {
+  const r = 46, c = 2 * Math.PI * r;
+  return `<svg class="ring" viewBox="0 0 112 112" aria-label="Confidence ${pct(conf)}">
+    <circle cx="56" cy="56" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="9"/>
+    <circle cx="56" cy="56" r="${r}" fill="none" stroke="${strong ? "var(--lime)" : "var(--home)"}" stroke-width="9"
+      stroke-linecap="round" stroke-dasharray="${c * conf} ${c}" transform="rotate(-90 56 56)"/>
+    <text x="56" y="58" text-anchor="middle" class="val">${pct(conf)}</text>
+    <text x="56" y="74" text-anchor="middle" class="lbl">CONFIDENCE</text></svg>`;
+}
+
+// ---------- PREDICT ----------
+async function initPredict() {
+  const sel = $("#compSelect");
+  sel.innerHTML = S.meta.competitions.map((c) => `<option value="${c.slug}">${c.icon} ${esc(c.name)}</option>`).join("");
+  sel.value = S.meta.competitions.find((c) => c.name === "Premier League")?.slug || S.meta.competitions[0].slug;
+  sel.onchange = () => setComp(sel.value);
+  $("#swapBtn").onclick = () => {
+    const h = $("#homeSelect").value;
+    $("#homeSelect").value = $("#awaySelect").value;
+    $("#awaySelect").value = h;
+  };
+  $("#predictBtn").onclick = runPrediction;
+  await setComp(sel.value);
+}
+
+async function setComp(slug) {
+  S.comp = await loadComp(slug);
+  const opts = S.comp.teams.map((t, i) => `<option value="${i}">${esc(t)}</option>`).join("");
+  $("#homeSelect").innerHTML = opts;
+  $("#awaySelect").innerHTML = opts;
+  $("#awaySelect").value = "1";
+  $("#neutralWrap").classList.toggle("hidden", S.comp.kind !== "europe");
+  $("#neutralBox").checked = false;
+  $("#result").classList.add("hidden");
+}
+
+function predictPair(comp, i, j, neutral, lineup) {
+  const raw = (neutral && comp.neutral_grid ? comp.neutral_grid : comp.grid)[i][j];
+  const opts = { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho };
+  if (lineup) Object.assign(opts, { lineupFeatures: lineup, weights: S.meta.lineup_model[comp.kind] });
+  return predict(raw, opts);
+}
+
+function runPrediction() {
+  const comp = S.comp;
+  const i = +$("#homeSelect").value, j = +$("#awaySelect").value;
+  if (i === j) {
+    $("#result").classList.remove("hidden");
+    $("#result").innerHTML = `<div class="card">Pick two different teams.</div>`;
+    return;
+  }
+  const neutral = $("#neutralBox").checked;
+  const ctx = { comp, i, j, neutral, home: comp.teams[i], away: comp.teams[j], lineup: null, lineupNote: "" };
+  render(ctx, predictPair(comp, i, j, neutral));
+  checkLineups(ctx);
+}
+
+function render(ctx, p) {
+  const { comp, home, away } = ctx;
+  const L = label(p, comp.kind);
+  const names = { H: `${home} win`, D: "Draw", A: `${away} win` };
+  const dc = { H: ["1X", p.H + p.D], A: ["X2", p.A + p.D] }[L.best];
+  const odds = { H: +$("#oddsH").value, D: +$("#oddsD").value, A: +$("#oddsA").value, O: +$("#oddsO").value };
+  const hi = comp.info[home], ai = comp.info[away];
+  ctx.p = p;
+
+  $("#result").classList.remove("hidden");
+  $("#result").innerHTML = `
+    <div class="match-title"><b>${esc(home)} vs ${esc(away)}</b><span>${esc(comp.name)}${ctx.neutral ? " · neutral venue" : ""}</span></div>
+    <div class="verdict ${L.tier}">
+      <div>
+        <span class="badge">${L.strong ? "★ " : ""}${L.text}</span>
+        <h2>${esc(names[L.best])}</h2>
+        <div class="sub">Fair odds <b>${(1 / L.conf).toFixed(2)}</b>${dc ? ` · Safer: double chance <b>${dc[0]}</b> (${pct(dc[1])})` : ""}</div>
+        <div class="sub" style="margin-top:6px;font-size:12px">Strong pick = ${pct(S.meta.strong[comp.kind])}+ for ${comp.kind === "europe" ? "European" : "league"} games (right 70%+ of the time in testing)${ctx.lineup ? " · <b>line-ups included</b>" : ""}</div>
+      </div>
+      ${ring(L.conf, L.strong)}
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>Result probabilities</h3>
+      <div class="split">${["H", "D", "A"].map((k) => `<div style="width:${p[k] * 100}%;background:${COLORS[k]}"></div>`).join("")}</div>
+      <div class="split-legend">
+        ${["H", "D", "A"].map((k) => `<div class="leg"><div class="k"><i style="background:${COLORS[k]}"></i>${esc(k === "D" ? "Draw" : k === "H" ? home : away)}</div>
+          <div class="v">${pct(p[k], 1)}</div><div class="o">fair ${(1 / p[k]).toFixed(2)} ${edgeHTML(p[k], odds[k])}</div></div>`).join("")}
+      </div>
+      ${odds.O > 1 ? `<div class="note">Over 2.5 at ${odds.O}: ${edgeHTML(p.goals["over_2.5"], odds.O)}</div>` : ""}
+      ${Object.values(odds).some((v) => v > 1) ? `<div class="note">Edge = model probability × odds − 1. In testing the model did not beat the market overall, so treat a positive edge as a second opinion.</div>` : ""}
+    </div>
+
+    <div class="card">
+      <h3>Goals</h3>
+      <div class="tiles">
+        <div class="tile"><div class="k">Expected goals</div><div class="v">${p.lamH.toFixed(2)} – ${p.lamA.toFixed(2)}</div></div>
+        <div class="tile"><div class="k">Over 1.5</div><div class="v">${pct(p.goals["over_1.5"])}</div></div>
+        <div class="tile"><div class="k">Over 2.5</div><div class="v">${pct(p.goals["over_2.5"])}</div></div>
+        <div class="tile"><div class="k">Over 3.5</div><div class="v">${pct(p.goals["over_3.5"])}</div></div>
+        <div class="tile"><div class="k">Both score</div><div class="v">${pct(p.goals.btts)}</div></div>
+      </div>
+      <div class="scores">${p.scores.map(([v, s]) => `<span class="score">${s}<small>${pct(v)}</small></span>`).join("")}</div>
+    </div>
+
+    <div class="card" id="lineupCard"><h3>Team news · line-ups</h3><div id="lineupBody">${lineupPlaceholder(ctx)}</div></div>
+
+    <div class="card">
+      <h3>Advanced stats · recent form (weighted)</h3>
+      ${compare(home, away, hi, ai)}
+      <div class="note">Finishing vs xG (goals − xG per game): ${esc(home)} ${signed(hi.form.gf - hi.form.xgf)}, ${esc(away)} ${signed(ai.form.gf - ai.form.xgf)}. Big positive numbers often drop back (the team has been lucky).</div>
+    </div>
+
+    <div class="grid two" style="margin-top:14px">
+      <div class="card"><h3>${esc(home)} · last 5</h3>${formList(hi.recent)}</div>
+      <div class="card"><h3>${esc(away)} · last 5</h3>${formList(ai.recent)}</div>
+    </div>
+
+    <div class="card"><h3>Head-to-head</h3>${h2hList(ctx)}</div>
+
+    <div class="card">
+      <h3>AI analyst</h3>
+      <button class="ghost" id="aiBtn">✨ Write an AI analysis</button>
+      <div class="ai-out" id="aiOut"></div>
+    </div>`;
+  $("#aiBtn").onclick = () => runAI(ctx);
+}
+
+const signed = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+
+function compare(home, away, h, a) {
+  const rows = [
+    ["Elo rating", h.elo, a.elo, true, 0],
+    ["League strength", h.strength, a.strength, true, 0],
+    ["xG for / game", h.form.xgf, a.form.xgf, true, 2],
+    ["xG against / game", h.form.xga, a.form.xga, false, 2],
+    ["Shots on target", h.form.sotf, a.form.sotf, true, 1],
+    ["SoT conceded", h.form.sota, a.form.sota, false, 1],
+    ["Goals for / game", h.form.gf, a.form.gf, true, 2],
+    ["Goals against / game", h.form.ga, a.form.ga, false, 2],
+    ["Points / game", h.form.pts, a.form.pts, true, 2],
+  ];
+  const lab0 = (dec) => dec === 0;
+  const side = (v, o, higher, dec, cls) => {
+    const base = Math.min(v, o) * (lab0(dec) ? 0.9 : 0);  // Elo-like numbers: show the gap, not the total
+    const share = (v - base) / ((v - base) + (o - base) || 1);
+    const good = higher ? v > o : v < o;
+    return `<div class="cmp-side ${cls}"><span class="num ${good ? "better" : ""}">${v.toFixed(dec)}</span>
+      <div class="bar"><i style="width:${Math.max(4, share * 100)}%"></i></div></div>`;
+  };
+  return `<div class="cmp-head"><span>${esc(home)}</span><span></span><span>${esc(away)}</span></div>
+    <div class="cmp-row"><div class="cmp-side l"><span class="num">${esc(h.league)}</span></div><div class="lab">Domestic league</div><div class="cmp-side r"><span class="num">${esc(a.league)}</span></div></div>
+    ${rows.map(([lab, hv, av, higher, dec]) => `<div class="cmp-row">${side(hv, av, higher, dec, "l")}<div class="lab">${lab}</div>${side(av, hv, higher, dec, "r")}</div>`).join("")}`;
+}
+
+function formList(rows) {
+  if (!rows.length) return `<div class="note">No recent matches.</div>`;
+  const res = (r) => (r.gf > r.ga ? "W" : r.gf < r.ga ? "L" : "D");
+  return `<div class="pills">${rows.map((r) => `<span class="pill ${res(r)}">${res(r)}</span>`).join("")}</div>
+    <div class="form-list">${rows.slice().reverse().map((r) => `
+      <div class="fm"><span class="pill ${res(r)}">${res(r)}</span>
+        <div><div class="opp">${r.v === "H" ? "vs" : "@"} ${esc(r.o)}</div>
+          <div class="meta">${r.d} · ${esc(r.c)}${r.sf != null ? ` · SoT ${r.sf}-${r.sa}` : ""}</div></div>
+        <div class="sc">${r.gf}-${r.ga}<small>${r.xf != null ? `xG ${r.xf.toFixed(2)}-${r.xa.toFixed(2)}${r.real ? "" : "*"}` : ""}</small></div>
+      </div>`).join("")}</div>
+    <div class="note">* xG estimated from shots (no real xG published for that match)</div>`;
+}
+
+function h2hList(ctx) {
+  const [a, b] = [ctx.i, ctx.j].sort((x, y) => x - y);
+  const rows = ctx.comp.h2h[`${a}|${b}`];
+  if (!rows) return `<div class="note">No meetings since 2016.</div>`;
+  return `<div class="form-list">${rows.slice().reverse().map(([d, h, hs, as, aw, c]) => `
+    <div class="fm" style="grid-template-columns:1fr auto"><div><div class="opp">${esc(h)} – ${esc(aw)}</div><div class="meta">${d} · ${esc(c)}</div></div>
+    <div class="sc">${hs}-${as}</div></div>`).join("")}</div>`;
+}
+
+// ---------- LINE-UPS ----------
+function lineupPlaceholder(ctx) {
+  const m = compMeta(ctx.comp.name);
+  if (!m?.lineups) return `<div class="note">Line-ups are checked for Big-5 and European games only.</div>${usualXI(ctx)}`;
+  return `<div class="lu-status"><div class="spinner"></div><div>Checking ESPN for confirmed line-ups…</div></div>`;
+}
+
+function usualXI(ctx) {
+  const block = (t) => {
+    const u = ctx.comp.info[t].usual;
+    return `<div><b>${esc(t)}</b><div class="xi">${u.length ? u.map(([n, s]) => `<span>${esc(n)}<small>${pct(s)}</small></span>`).join("") : "<span>No line-up history</span>"}</div></div>`;
+  };
+  return `<details style="margin-top:10px"><summary class="note" style="cursor:pointer">Usual starting XI (share of last 10 games started)</summary>
+    <div class="grid two" style="margin-top:10px">${block(ctx.home)}${block(ctx.away)}</div></details>`;
+}
+
+async function checkLineups(ctx) {
+  const m = compMeta(ctx.comp.name);
+  const hid = ctx.comp.info[ctx.home].espn, aid = ctx.comp.info[ctx.away].espn;
+  const body = () => $("#lineupBody");
+  if (!m?.lineups) return;
+  if (!hid || !aid) {
+    body().innerHTML = `<div class="note">ESPN doesn't list one of these teams, so the prediction uses form only.</div>${usualXI(ctx)}`;
+    return;
+  }
+  let data;
+  try {
+    data = await getJSON(`/api/lineups?slug=${m.lineups}&home=${hid}&away=${aid}`);
+  } catch {
+    data = { status: "error" };
+  }
+  if (!body()) return;
+  if (data.status === "confirmed") {
+    const P = S.meta.lineup_params;
+    const mh = lineupMetrics(ctx.comp.info[ctx.home].luh, data.home_xi.map((x) => x[0]), P);
+    const ma = lineupMetrics(ctx.comp.info[ctx.away].luh, data.away_xi.map((x) => x[0]), P);
+    const feats = lineupFeatures(mh, ma, P.center);
+    ctx.lineup = feats.lu_known ? feats : null;
+    const nm = (t, id) => ctx.comp.info[t].pn[id] || id;
+    ctx.lineupNote = [[ctx.home, mh], [ctx.away, ma]].filter(([, r]) => r)
+      .map(([t, r]) => `${t}: XI strength ${pct(r.strength)}, missing regulars: ${r.missing.map((id) => nm(t, id)).join(", ") || "none"}`).join("; ");
+    if (ctx.lineup) render(ctx, predictPair(ctx.comp, ctx.i, ctx.j, ctx.neutral, ctx.lineup));
+    const side = (t, xi, r) => `<div><b>${esc(t)}</b>
+      ${r ? `<div><span class="strength">${pct(r.strength)}</span> <span class="note">usual-XI strength · ${r.missing.length ? `${r.missing.length} regular(s) missing` : "full strength"}</span></div>` : ""}
+      <div class="xi">${xi.map(([, n, pos]) => `<span>${esc(n)}<small>${esc(pos)}</small></span>`).join("")}
+      ${r ? r.missing.map((id) => `<span class="miss">✕ ${esc(nm(t, id))}</span>`).join("") : ""}</div></div>`;
+    $("#lineupBody").innerHTML = `<div class="lu-status ok">✅ <div><b>Confirmed line-ups are in, and the prediction above includes them.</b></div></div>
+      <div class="grid two" style="margin-top:12px">${side(ctx.home, data.home_xi, mh)}${side(ctx.away, data.away_xi, ma)}</div>`;
+  } else if (data.status === "not_announced") {
+    const when = new Date(data.kickoff).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    body().innerHTML = `<div class="lu-status">⏳ <div>Match found (${when}), but line-ups aren't out yet. ESPN usually publishes them about <b>1 hour before kickoff</b>. Predict again then to include them.</div></div>${usualXI(ctx)}`;
+  } else if (data.status === "not_found") {
+    body().innerHTML = `<div class="note">No match between these teams in the next few days, so the prediction uses form only.</div>${usualXI(ctx)}`;
+  } else {
+    body().innerHTML = `<div class="note">Couldn't reach ESPN right now. The prediction uses form only.</div>${usualXI(ctx)}`;
+  }
+}
+
+// ---------- AI ----------
+function logText(rows) {
+  return rows.map((r) => `${r.d} (${r.v}) vs ${r.o} ${r.gf}-${r.ga} xG ${r.xf ?? "n/a"}-${r.xa ?? "n/a"} SoT ${r.sf ?? "?"}-${r.sa ?? "?"} [${r.c}]`).join("\n");
+}
+
+function mdToHTML(md) {
+  return esc(md)
+    .replace(/^### (.*)$/gm, "<h3>$1</h3>")
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/^\s*[*-] (.*)$/gm, "<li>$1</li>")
+    .replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`)
+    .replace(/\n{2,}/g, "<br><br>");
+}
+
+async function runAI(ctx) {
+  const btn = $("#aiBtn"), out = $("#aiOut");
+  btn.disabled = true;
+  out.innerHTML = `<div class="lu-status"><div class="spinner"></div><div>Writing the analysis… (10–20 seconds)</div></div>`;
+  const [a, b] = [ctx.i, ctx.j].sort((x, y) => x - y);
+  const h2h = (ctx.comp.h2h[`${a}|${b}`] || []).map(([d, h, hs, as, aw]) => `${d} ${h} ${hs}-${as} ${aw}`).join("\n");
+  const p = ctx.p;
+  try {
+    const r = await fetch("/api/analyze", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ home: ctx.home, away: ctx.away, competition: ctx.comp.name, H: p.H, D: p.D, A: p.A,
+        lamH: p.lamH, lamA: p.lamA, over25: p.goals["over_2.5"], btts: p.goals.btts,
+        homeLog: logText(ctx.comp.info[ctx.home].recent), awayLog: logText(ctx.comp.info[ctx.away].recent),
+        h2hLog: h2h, lineupNote: ctx.lineupNote }),
+    }).then((x) => x.json());
+    out.innerHTML = mdToHTML(r.text || "No answer.");
+  } catch {
+    out.innerHTML = `<div class="note">AI analysis unavailable right now.</div>`;
+  }
+  btn.disabled = false;
+}
+
+// ---------- FIXTURES ----------
+async function initFixtures() {
+  S.fixtures = await getJSON("/data/fixtures.json");
+  $("#strongOnly").onchange = renderFixtures;
+  renderFixtures();
+}
+
+function renderFixtures() {
+  const today = new Date().toLocaleDateString("en-CA");  // YYYY-MM-DD, local time
+  const all = S.fixtures.filter((f) => f.date >= today).map((f) => {
+    const p = predict(f.raw, { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho });
+    return { ...f, p, L: label(p, f.kind) };
+  });
+  const comps = ["All", ...new Set(all.map((f) => f.comp))];
+  if (!comps.includes(S.fxFilter)) S.fxFilter = "All";
+  $("#fxChips").innerHTML = comps.map((c) => `<button class="chip ${c === S.fxFilter ? "on" : ""}" data-c="${esc(c)}">${c === "All" ? "All" : `${compMeta(c)?.icon || "⚽"} ${esc(c)}`}</button>`).join("");
+  $("#fxChips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.fxFilter = b.dataset.c; renderFixtures(); }));
+  let list = all.filter((f) => S.fxFilter === "All" || f.comp === S.fxFilter);
+  if ($("#strongOnly").checked) list = list.filter((f) => f.L.strong);
+  if (!list.length) {
+    $("#fxList").innerHTML = `<div class="card empty">No fixtures to show yet.<br><span class="note">League games (with odds) are usually published by Friday for the weekend. The site refreshes every day.</span></div>`;
+    return;
+  }
+  const byDay = {};
+  list.forEach((f) => (byDay[f.date] ??= []).push(f));
+  $("#fxList").innerHTML = Object.entries(byDay).map(([d, fs]) => `
+    <div class="fx-day">${new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</div>
+    ${fs.sort((a, b) => b.L.conf - a.L.conf).map((f) => {
+      const name = { H: f.home, D: "Draw", A: f.away }[f.L.best];
+      const o = f.odds?.[f.L.best];
+      return `<div class="card fx ${f.L.strong ? "strong" : ""}">
+        <div><div class="comp">${compMeta(f.comp)?.icon || "⚽"} ${esc(f.comp)}</div>
+          <div class="teams">${esc(f.home)}<span class="vs">vs</span>${esc(f.away)}</div></div>
+        <div class="bars"><div class="mini-split">${["H", "D", "A"].map((k) => `<div style="width:${f.p[k] * 100}%;background:${COLORS[k]}"></div>`).join("")}</div>
+          <div class="mini-legend"><span>${pct(f.p.H)}</span><span>${pct(f.p.D)}</span><span>${pct(f.p.A)}</span></div>
+          <div class="mini-legend"><span>O2.5 ${pct(f.p.goals["over_2.5"])}</span><span>BTTS ${pct(f.p.goals.btts)}</span></div></div>
+        <div class="pick"><small>Pick${f.L.strong ? '<span class="tag">STRONG</span>' : ""}</small><b>${esc(name)}</b>
+          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small></div>
+      </div>`;
+    }).join("")}`).join("");
+}
+
+// ---------- ACCURACY ----------
+function renderAccuracy() {
+  const rep = S.meta.report;
+  const block = (kind, title) => {
+    const r = rep[kind], c = r.candidates[r.result_model];
+    const cmp = r.bookmaker ? `bookmakers ${pct(r.bookmaker.accuracy, 1)}` : `ratings-only ${pct(r.baseline.accuracy, 1)}`;
+    const th = S.meta.strong[kind];
+    return `<div class="card">
+      <h3>${title}</h3>
+      <div class="note" style="margin:-6px 0 12px">${r.matches.toLocaleString()} matches used · ${r.test_matches.toLocaleString()} recent matches in the test</div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Result accuracy</div><div class="v">${pct(c.accuracy, 1)}</div><div class="c">${cmp}</div></div>
+        <div class="kpi"><div class="k">Over/Under 2.5</div><div class="v">${pct(r.over25_accuracy, 1)}</div></div>
+        <div class="kpi"><div class="k">Both teams score</div><div class="v">${pct(r.btts_accuracy, 1)}</div></div>
+      </div>
+      <h3 style="margin-top:18px">How often the pick was right, by confidence</h3>
+      ${r.confidence_bands.map((b) => {
+        const lo = parseFloat(b.band) / 100;
+        return `<div class="band ${lo >= th ? "hi" : ""}"><span>${b.band}</span><div class="track"><i style="width:${b.hit_rate * 100}%"></i></div><b>${pct(b.hit_rate, 1)}</b></div>`;
+      }).join("")}
+      <div class="note">Green rows = strong picks. Sample sizes: ${r.confidence_bands.map((b) => `${b.band} ${b.matches}`).join(" · ")}</div>
+      ${r.lineup_effect ? `<div class="info">👥 Line-ups: on ${r.lineup_effect.matches.toLocaleString()} test matches where both XIs were known, accuracy went from ${pct(r.lineup_effect.accuracy_without, 1)} (form only) to ${pct(r.lineup_effect.accuracy_with, 1)}.</div>` : ""}
+      ${r.backtest?.bets ? `<div class="warn">Honest backtest: betting every "value" edge over 5% at average odds gave ${r.backtest.bets.toLocaleString()} bets, ${pct(r.backtest.win_rate)} won, ROI ${(r.backtest.roi * 100).toFixed(1)}%. No free model reliably beats the bookmakers. Use strong picks and stake small.</div>` : ""}
+    </div>`;
+  };
+  $("#accuracy").innerHTML = `<div class="note" style="margin-bottom:12px">Tested on 2025-26 and 2026-27 matches the model never saw during training.</div>
+    ${block("league", "⚽ League matches")}${block("europe", "🏆 European matches (Champions, Europa, Conference League)")}`;
+}
+
+// ---------- BOOT ----------
+function initTabs() {
+  document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
+    document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${t.dataset.tab}`));
+  }));
+}
+
+(async function boot() {
+  initTabs();
+  try {
+    S.meta = await getJSON("/data/meta.json");
+  } catch {
+    $("#dataStamp").textContent = "Data not available";
+    return;
+  }
+  const d = new Date(S.meta.data_until + "T12:00:00");
+  $("#dataStamp").textContent = `Data to ${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} · ${S.meta.matches.toLocaleString()} matches`;
+  renderAccuracy();
+  await initPredict();
+  initFixtures().catch(() => ($("#fxList").innerHTML = `<div class="card empty">Fixtures unavailable.</div>`));
+})();

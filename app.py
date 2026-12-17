@@ -1,352 +1,414 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
-import joblib
-import google.generativeai as genai
-import re
-import toml
+import io
 import os
-from datetime import datetime
 
-# --- CONFIGURATION ---
-st.set_page_config(
-    page_title="Advanced Football Predictor Pro",
-    page_icon="⚽",
-    layout="wide"
-)
+import joblib
+import numpy as np
+import pandas as pd
+import requests
+import streamlit as st
 
-# --- CSS STYLING ---
+from football_core import BIG5, EUROPE_COMPS, LiveState, Lineups, load_matches, markets_from_matrix, score_matrix
+from lineups import LINEUP_COMPS, live_lineup, load_name_map
+
+st.set_page_config(page_title="Advanced Football Predictor Pro", page_icon="⚽", layout="wide")
+
 st.markdown("""
 <style>
-    .main-header { font-size: 2.5rem; color: #0e1117; font-weight: 800; margin-bottom: 1rem; }
-    .sub-header { font-size: 1.5rem; font-weight: 600; color: #444; margin-top: 2rem; margin-bottom: 1rem; }
-    .card-title { margin: 0; font-size: 1.2rem; opacity: 0.9; text-transform: uppercase; letter-spacing: 1px;}
-    .card-value { margin: 10px 0; font-size: 2.8rem; font-weight: 800; }
-    .stat-box { margin-bottom: 20px; }
-    .stat-label { font-size: 14px; color: #555; margin-bottom: 2px; }
-    .stat-value { font-size: 28px; font-weight: 800; color: #111; margin-top: 0px; }
-    .match-log { font-family: 'Courier New', monospace; font-size: 0.9rem; white-space: pre-wrap; }
+    .card-title { margin: 0; font-size: 1.1rem; opacity: 0.9; text-transform: uppercase; letter-spacing: 1px;}
+    .card-value { margin: 8px 0; font-size: 2.4rem; font-weight: 800; }
+    .sub-header { font-size: 1.4rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: .8rem; }
 </style>
 """, unsafe_allow_html=True)
 
-# --- SECRETS & API ---
-try:
-    secrets = toml.load(".streamlit/secrets.toml")
-    GEMINI_API_KEY = secrets['google']['gemini_api_key']
-    genai.configure(api_key=GEMINI_API_KEY)
-except:
-    st.error("❌ Error: Secrets not found. Please create .streamlit/secrets.toml")
-    st.stop()
+LEAGUE_CODES = {"E0": "Premier League", "SP1": "La Liga", "D1": "Bundesliga", "I1": "Serie A", "F1": "Ligue 1",
+                "SC0": "Scottish Premiership", "N1": "Eredivisie", "B1": "Belgian Pro League",
+                "P1": "Primeira Liga", "T1": "Super Lig", "G1": "Greek Super League"}
+COMP_ICON = {"Champions League": "🏆", "Europa League": "🟠", "Conference League": "🟢"}
+
+
+def strong_threshold(rep):
+    """Lowest confidence from which every band was right at least 70% of the time in testing."""
+    th = 0.75
+    for b in reversed(rep.get("confidence_bands", [])):
+        if b["hit_rate"] >= 0.70 and b["matches"] >= 50:
+            th = float(b["band"].split("-")[0].rstrip("%")) / 100
+        else:
+            break
+    return th
+
+
+# --- GEMINI (optional) ---
+def gemini_config():
+    key, model_name = None, "gemini-2.5-flash"
+    try:
+        key = st.secrets["google"]["gemini_api_key"]
+        model_name = st.secrets["google"].get("gemini_model", model_name)
+    except Exception:
+        pass
+    return key, model_name
+
 
 # --- LOAD RESOURCES ---
 @st.cache_resource
-def load_model():
-    try: return joblib.load("real_data_football_model.pkl")
-    except: return None
+def load_bundle(mtime):
+    if not os.path.exists("model_bundle.joblib"):
+        return None
+    return joblib.load("model_bundle.joblib")
+
+
+@st.cache_resource
+def load_state(mtime, lineup_mtime):
+    return LiveState(load_matches("matches.csv"), Lineups())
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def get_lineups(home, away, competition):
+    """Confirmed starting XIs from ESPN (cached 10 minutes)."""
+    return live_lineup(home, away, competition, load_name_map())
+
+
+@st.cache_data(ttl=3 * 3600)
+def load_fixtures():
+    """Upcoming matches with bookmaker odds (football-data.co.uk publishes them a few days ahead)."""
+    try:
+        r = requests.get("https://football-data.co.uk/fixtures.csv", timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+        r.raise_for_status()
+        fx = pd.read_csv(io.StringIO(r.content.decode("utf-8-sig", errors="replace")))
+        fx = fx[fx["Div"].isin(LEAGUE_CODES)].copy()
+        fx["league"] = fx["Div"].map(LEAGUE_CODES)
+        fx["date"] = pd.to_datetime(fx["Date"], dayfirst=True)
+        return fx
+    except Exception:
+        return pd.DataFrame()
+
+
+bundle = load_bundle(os.path.getmtime("model_bundle.joblib")) if os.path.exists("model_bundle.joblib") else None
+if bundle is None or not os.path.exists("matches.csv"):
+    st.error("System not ready. Run `python update_data.py` then `python train_model.py`.")
+    st.stop()
+if "league" not in bundle:
+    st.error("Old model file. Run `python train_model.py` again.")
+    st.stop()
+state = load_state(os.path.getmtime("matches.csv"),
+                   os.path.getmtime("lineups.csv") if os.path.exists("lineups.csv") else 0)
+report = bundle["report"]
+STRONG = {"league": strong_threshold(report["league"]), "europe": strong_threshold(report["europe"])}
+
 
 @st.cache_data(ttl=3600)
-def load_data():
-    if os.path.exists("all_big5_leagues_data.xlsx"):
-        df = pd.read_excel("all_big5_leagues_data.xlsx", engine='openpyxl')
-    elif os.path.exists("all_big5_leagues_data.csv"):
-        df = pd.read_csv("all_big5_leagues_data.csv")
-    else: return pd.DataFrame()
-    
-    # Standardize Names
-    df = df.rename(columns={
-        'Date': 'date', 'Home': 'home_team', 'Away': 'away_team',
-        'Home_Goals': 'home_score', 'Away_Goals': 'away_score',
-        'Home_xG': 'home_xg', 'Away_xG': 'away_xg'
-    })
-    
-    # Remove duplicates/junk
-    cols = [c for c in df.columns if not re.search(r'\.\d+$', c)]
-    df = df[cols]
-    
-    # Ensure numeric
-    cols_to_num = ['home_score', 'away_score', 'home_xg', 'away_xg']
-    for c in cols_to_num:
-        if c in df.columns: df[c] = pd.to_numeric(df[c], errors='coerce')
+def load_upcoming_europe(mtime):
+    if not os.path.exists("upcoming_europe.csv"):
+        return pd.DataFrame()
+    return pd.read_csv("upcoming_europe.csv", parse_dates=["date"])
 
-    df['date'] = pd.to_datetime(df['date'])
-    return df.sort_values('date')
 
-model = load_model()
-df = load_data()
+def predict(home, away, kind="league", neutral=False, home_xi=None, away_xi=None):
+    models = bundle[kind]
+    X = state.features(home, away, neutral, home_xi, away_xi)
+    X = X.reindex(columns=models["features"], fill_value=0.0)
+    model = models["result_model"]
+    p = dict(zip(model.classes_, model.predict_proba(X)[0]))
+    lam_h = float(models["home_goals"].predict(X)[0])
+    lam_a = float(models["away_goals"].predict(X)[0])
+    m = score_matrix(lam_h, lam_a)
+    goals = markets_from_matrix(m)
+    top_scores = sorted(((m[i, j], f"{i}-{j}") for i in range(6) for j in range(6)), reverse=True)[:5]
+    return {"H": p["H"], "D": p["D"], "A": p["A"], "xg_h": lam_h, "xg_a": lam_a,
+            "goals": goals, "scores": top_scores, "X": X.iloc[0]}
 
-# --- HELPER: FORMAT MATCH STRING ---
-def get_match_string(matches, team_name):
-    history_text = ""
+
+def match_lines(matches, team):
+    lines = []
     for _, m in matches.iterrows():
-        date_str = m['date'].strftime('%Y-%m-%d')
-        
-        if m['home_team'] == team_name:
-            venue = "(H)"
-            opp = m['away_team']
-            gf = m['home_score']; ga = m['away_score']
-            xgf = m.get('home_xg', 0); xga = m.get('away_xg', 0)
-        else:
-            venue = "(A)"
-            opp = m['home_team']
-            gf = m['away_score']; ga = m['home_score']
-            xgf = m.get('away_xg', 0); xga = m.get('home_xg', 0)
-            
-        if gf > ga: res = "W"
-        elif gf < ga: res = "L"
-        else: res = "D"
-        
-        history_text += f"- {date_str} {venue} vs {opp} ({res}): {int(gf)}-{int(ga)} (xG: {xgf:.2f} vs {xga:.2f})\n"
-    return history_text
+        home = m["home_team"] == team
+        opp = m["away_team"] if home else m["home_team"]
+        gf, ga = (m["home_score"], m["away_score"]) if home else (m["away_score"], m["home_score"])
+        xgf, xga = (m["home_xg"], m["away_xg"]) if home else (m["away_xg"], m["home_xg"])
+        sf, sa = (m["home_sot"], m["away_sot"]) if home else (m["away_sot"], m["home_sot"])
+        res = "W" if gf > ga else "L" if gf < ga else "D"
+        real = m.get("xg_is_real", True)
+        tag = "" if real is True or str(real) == "True" else "*"
+        comp = "" if m.get("comp") != "europe" else f"  [{m['league']}]"
+        xg = f"xG {xgf:.2f}-{xga:.2f}{tag}" if pd.notna(xgf) and pd.notna(xga) else "xG  n/a     "
+        sot = f"SoT {sf:.0f}-{sa:.0f}" if pd.notna(sf) and pd.notna(sa) else ""
+        lines.append(f"{m['date']:%Y-%m-%d} {'(H)' if home else '(A)'} vs {opp:<18} {res} {int(gf)}-{int(ga)}"
+                     f"  {xg}  {sot}{comp}")
+    return "\n".join(lines)
 
-# --- GEMINI AI ---
-def get_gemini_analysis(home_team, away_team, prediction_text, confidence, home_log, away_log, h2h_log, h2h_avg, h2h_pct):
-    model_name = "models/gemini-2.5-flash" 
-    
-    prompt = f"""
-    You are a Senior Football Betting Analyst. 
-    
-    **MATCH:** {home_team} vs {away_team}
-    **MODEL PREDICTION:** {prediction_text} ({confidence}% Confidence)
-    
-    **REAL DATA (LAST 5 MATCHES):**
-    **{home_team} Recent Form:**
-    {home_log}
-    **{away_team} Recent Form:**
-    {away_log}
-    **Head-to-Head (H2H):**
-    {h2h_log}
-    
-    **INSTRUCTIONS:**
-    1. **Deep Dive:** Look at the xG vs Actual Score. Is a team getting lucky?
-    2. **Tactical Analysis:** Based on who they played recently, how will they match up?
-    3. **Value Bets:** Given the data, what is the smartest bet?
-    
-    **FORMAT (Markdown):**
-    ### 📝 The Analyst's Deep Dive
-    [Detailed paragraph analysis]
-    
-    ### 🎯 Value Predictions
-    *   **Best Bet:** [Prediction]
-    *   **The "Smart" Pick:** [Value pick]
-    *   **Reasoning:** [Why?]
-    
-    ### ⚠️ Risk & Tactical Analysis
-    *   **Tactical Mismatch:** [Analysis]
-    *   **H2H Factor:** [Analysis]
 
-    ### 🏁 Final Verdict
-    [One decisive sentence.]
-    """
+def gemini_analysis(home, away, pr, h_log, a_log, h2h_log, competition, lineup_note=""):
+    key, model_name = gemini_config()
+    if not key:
+        return "ℹ️ Add your Gemini key to `.streamlit/secrets.toml` under `[google] gemini_api_key` to enable this."
     try:
-        model_ai = genai.GenerativeModel(model_name)
-        response = model_ai.generate_content(prompt)
-        return response.text
-    except: return "⚠️ AI Analysis unavailable."
+        import google.generativeai as genai
+        genai.configure(api_key=key)
+        prompt = f"""You are a careful football analyst. Be honest about uncertainty; never promise wins.
 
-# --- PREDICTION ENGINE ---
-def make_prediction(home_team, away_team):
-    # 1. Get Data
-    home_matches = df[((df['home_team'] == home_team) | (df['away_team'] == home_team))].tail(5)
-    away_matches = df[((df['home_team'] == away_team) | (df['away_team'] == away_team))].tail(5)
-    
-    h2h_matches = df[
-        ((df['home_team'] == home_team) & (df['away_team'] == away_team) | 
-         (df['home_team'] == away_team) & (df['away_team'] == home_team))
-    ].tail(10)
-    
-    if len(home_matches) == 0 or len(away_matches) == 0: 
-        return None, None, f"Insufficient data for {home_team} or {away_team}", None, None, None
+MATCH: {home} (home) vs {away} (away) — {competition}
+STATISTICAL MODEL (trained on 36k+ matches across 22 competitions, roughly as accurate as bookmakers):
+  Home win {pr['H']:.0%}, Draw {pr['D']:.0%}, Away win {pr['A']:.0%}
+  Expected goals {pr['xg_h']:.2f} - {pr['xg_a']:.2f}; Over 2.5: {pr['goals']['over_2.5']:.0%}; BTTS: {pr['goals']['btts']:.0%}
 
-    # 2. Calculate Features
-    feats = {}
-    
-    def get_form_stats(matches, team):
-        gf, ga, xgf, xga, pts = [], [], [], [], []
-        for _, m in matches.iterrows():
-            if m['home_team'] == team:
-                gf.append(m['home_score']); ga.append(m['away_score'])
-                xgf.append(m['home_xg']); xga.append(m['away_xg'])
-                pts.append(3 if m['home_score'] > m['away_score'] else 1 if m['home_score'] == m['away_score'] else 0)
-            else:
-                gf.append(m['away_score']); ga.append(m['home_score'])
-                xgf.append(m['away_xg']); xga.append(m['home_xg'])
-                pts.append(3 if m['away_score'] > m['home_score'] else 1 if m['away_score'] == m['home_score'] else 0)
-        return np.mean(gf), np.mean(ga), np.mean(xgf), np.mean(xga), np.sum(pts)
+{home} last 5 (xG and shots on target included):
+{h_log}
+{away} last 5:
+{a_log}
+Head-to-head:
+{h2h_log or 'none'}
 
-    # Fill Form Features
-    feats['home_form_goals_for_5'], feats['home_form_goals_against_5'], feats['home_form_xg_for_5'], feats['home_form_xg_against_5'], feats['home_form_points_5'] = get_form_stats(home_matches, home_team)
-    feats['away_form_goals_for_5'], feats['away_form_goals_against_5'], feats['away_form_xg_for_5'], feats['away_form_xg_against_5'], feats['away_form_points_5'] = get_form_stats(away_matches, away_team)
-    
-    # Fill H2H Features
-    if len(h2h_matches) > 0:
-        h_wins = 0; a_wins = 0; total_goals = 0; h_team_goals = 0; a_team_goals = 0
-        
-        for _, m in h2h_matches.iterrows():
-            total_goals += (m['home_score'] + m['away_score'])
-            
-            if m['home_team'] == home_team:
-                h_team_goals += m['home_score']
-                a_team_goals += m['away_score']
-                if m['home_score'] > m['away_score']: h_wins += 1
-                elif m['away_score'] > m['home_score']: a_wins += 1
-            else:
-                h_team_goals += m['away_score']
-                a_team_goals += m['home_score']
-                if m['away_score'] > m['home_score']: h_wins += 1
-                elif m['home_score'] > m['away_score']: a_wins += 1
-        
-        feats['h2h_matches'] = len(h2h_matches)
-        feats['h2h_home_win_pct'] = h_wins / len(h2h_matches)
-        feats['h2h_away_win_pct'] = a_wins / len(h2h_matches)
-        feats['h2h_avg_goals'] = total_goals / len(h2h_matches)
-        feats['h2h_avg_home_goals'] = h_team_goals / len(h2h_matches)
-        feats['h2h_avg_away_goals'] = a_team_goals / len(h2h_matches)
-    else:
-        feats['h2h_matches'] = 0; feats['h2h_home_win_pct'] = 0; feats['h2h_away_win_pct'] = 0
-        feats['h2h_avg_goals'] = 0; feats['h2h_avg_home_goals'] = 0; feats['h2h_avg_away_goals'] = 0
+Team news / line-ups: {lineup_note or 'not known yet'}
 
-    # DIRECT ASSIGNMENT (NO ROUNDING)
-    # We use the raw float average we just calculated for the form
-    feats['home_xg'] = feats['home_form_xg_for_5']
-    feats['away_xg'] = feats['away_form_xg_for_5']
-    
-    # 3. Predict
-    try:
-        # Reorder columns to match training EXACTLY
-        input_df = pd.DataFrame([feats])
-        input_df = input_df[model.feature_names_in_]
-        
-        return {
-            'pred': model.predict(input_df)[0],
-            'prob': model.predict_proba(input_df)[0],
-            'feats': feats,
-            'h_match': home_matches,
-            'a_match': away_matches,
-            'h2h': h2h_matches
-        }
-    except Exception as e: 
-        return None, None, f"Model Error: {str(e)}", None, None, None
+Tasks: 1) Is either team over- or under-performing its xG (luck likely to turn)? 2) Key matchup factors.
+3) Which market looks most reliable given the numbers (1X2, double chance, over/under, BTTS) and why.
+Use markdown headings: ### The Deep Dive, ### Most Reliable Angle, ### Risks, ### Final Verdict (one sentence)."""
+        return genai.GenerativeModel(model_name).generate_content(prompt).text
+    except Exception as e:
+        return f"⚠️ AI analysis unavailable ({e.__class__.__name__}). The model numbers above still work."
 
-# --- UI START ---
+
+def edge_text(prob, odds):
+    if not odds or odds <= 1:
+        return ""
+    edge = prob * odds - 1
+    color = "green" if edge > 0.05 else "orange" if edge > 0 else "red"
+    return f":{color}[edge {edge:+.1%}]"
+
+
+# --- UI ---
 st.markdown("### ⚽ Advanced Football Predictor Pro")
+st.caption(f"Data up to **{state.df['date'].max():%d %b %Y}** · {len(state.df):,} matches · "
+           f"model trained {report['trained_at'][:10]}")
 
-if df.empty or model is None:
-    st.error("System not ready. Check data and model.")
-    st.stop()
+tab_match, tab_fixtures, tab_model = st.tabs(["🔮 Predict a match", "📅 Upcoming fixtures", "📈 Model accuracy"])
 
-# 1. Inputs
-all_teams = sorted(pd.concat([df['home_team'], df['away_team']]).unique())
-c1, c2 = st.columns(2)
-with c1: home_team = st.selectbox("Home Team", all_teams, index=0)
-with c2: away_team = st.selectbox("Away Team", all_teams, index=1)
+with tab_match:
+    present = set(state.df["league"].unique())
+    others = sorted(present - set(BIG5) - set(EUROPE_COMPS))
+    leagues = [c for c in EUROPE_COMPS if c in present] + [l for l in BIG5 if l in present] + others
+    league = st.selectbox("Competition", leagues, index=leagues.index("Premier League") if "Premier League" in leagues else 0,
+                          format_func=lambda l: f"{COMP_ICON.get(l, '⚽')} {l}")
+    kind = "europe" if league in EUROPE_COMPS else "league"
+    teams = [t for t in state.teams(league) if t in state.form.index]
+    c1, c2 = st.columns(2)
+    home_team = c1.selectbox("Home team", teams, index=0)
+    away_team = c2.selectbox("Away team", teams, index=min(1, len(teams) - 1))
+    neutral = False
+    if kind == "europe":
+        neutral = st.checkbox("Neutral venue (the final)", value=False)
+        st.caption("European games mix clubs from different leagues. The model rates leagues against each other "
+                   "using every European result since 2016. Clubs from leagues we don't track are rated on "
+                   "their European games only.")
 
-# 2. Generate
-if st.button("🚀 Generate Prediction", type="primary", use_container_width=True):
-    if home_team == away_team: st.error("Select different teams.")
-    else:
-        with st.spinner("Analyzing Match Data..."):
-            res = make_prediction(home_team, away_team)
-            
-            if isinstance(res, tuple) and res[0] is None: 
-                st.error(f"Prediction Failed: {res[2]}")
-            elif res is None:
-                st.error("Unknown Error.")
+    with st.expander("Optional: your bookmaker's odds (to check for value)"):
+        o1, o2, o3, o4 = st.columns(4)
+        odds_h = o1.number_input("Home", min_value=0.0, step=0.05, value=0.0)
+        odds_d = o2.number_input("Draw", min_value=0.0, step=0.05, value=0.0)
+        odds_a = o3.number_input("Away", min_value=0.0, step=0.05, value=0.0)
+        odds_o = o4.number_input("Over 2.5", min_value=0.0, step=0.05, value=0.0)
+
+    if st.button("🚀 Generate Prediction", type="primary", width="stretch"):
+        if home_team == away_team:
+            st.error("Select different teams.")
+            st.stop()
+        lu_status, home_xi, away_xi, kickoff = "unsupported", None, None, None
+        if league in LINEUP_COMPS:
+            with st.spinner("Checking ESPN for confirmed line-ups..."):
+                lu_status, home_xi, away_xi, kickoff = get_lineups(home_team, away_team, league)
+        pr = predict(home_team, away_team, kind, neutral, home_xi if lu_status == "confirmed" else None,
+                     away_xi if lu_status == "confirmed" else None)
+        best = max(("H", "D", "A"), key=lambda k: pr[k])
+        conf = pr[best]
+        names = {"H": f"{home_team} win", "D": "Draw", "A": f"{away_team} win"}
+        dc = {"H": ("1X", pr["H"] + pr["D"]), "A": ("X2", pr["A"] + pr["D"]), "D": ("12", pr["H"] + pr["A"])}
+        strong = conf >= STRONG[kind]
+        bg = "#2e7d32" if strong else "#4353cc" if conf >= 0.5 else "#6d6d6d"
+        label = "STRONG PICK" if strong else "LEAN" if conf >= 0.5 else "NO CLEAR FAVOURITE"
+        safer = (f"Safer: double chance {dc['H'][0]} ({dc['H'][1]:.0%})" if best == "H"
+                 else f"Safer: double chance {dc['A'][0]} ({dc['A'][1]:.0%})" if best == "A" else "")
+        st.markdown(f"""
+        <div style="background:{bg};color:white;padding:26px;border-radius:12px;margin:10px 0 20px 0">
+            <h3 class="card-title">{label}</h3>
+            <h1 class="card-value">{names[best]}</h1>
+            <div style="font-weight:600">Model probability {conf:.1%} · fair odds {1 / conf:.2f}</div>
+            <div style="opacity:.9;margin-top:4px">{safer}</div>
+            <div style="opacity:.75;margin-top:4px;font-size:.85rem">Strong pick = {STRONG[kind]:.0%}+ for
+            {'European' if kind == 'europe' else 'league'} games (right 70%+ of the time in testing)</div>
+        </div>""", unsafe_allow_html=True)
+
+        # --- Line-ups / team news ---
+        lineup_note = ""
+        if lu_status == "confirmed":
+            rh, ra = state.lineup_report(home_team, home_xi), state.lineup_report(away_team, away_xi)
+            st.success("👥 **Confirmed line-ups are in, and the prediction above includes them.**")
+            lc1, lc2 = st.columns(2)
+            for col, team, xi, rpt in ((lc1, home_team, home_xi, rh), (lc2, away_team, away_xi, ra)):
+                with col:
+                    st.markdown(f"**{team}**")
+                    if rpt:
+                        st.metric("Usual-XI strength", f"{rpt[0]:.0%}",
+                                  f"{len(rpt[1])} regular(s) missing" if rpt[1] else "full strength",
+                                  delta_color="inverse" if rpt[1] else "off")
+                        if rpt[1]:
+                            st.caption("Missing regulars: " + ", ".join(rpt[1]))
+                    st.caption("Starting XI: " + ", ".join(f"{n} ({p})" for _, n, p in xi))
+            lineup_note = "; ".join(
+                f"{t}: XI strength {r[0]:.0%}, missing regulars: {', '.join(r[1]) or 'none'}"
+                for t, r in ((home_team, rh), (away_team, ra)) if r)
+        elif lu_status == "not_announced":
+            when = pd.Timestamp(kickoff).tz_convert("Africa/Lagos").strftime("%a %d %b %H:%M") if kickoff else ""
+            st.info(f"👥 Match found ({when} WAT), but line-ups aren't out yet. ESPN usually publishes them about "
+                    "1 hour before kickoff. Press **Generate Prediction** again then to include them.")
+        elif lu_status == "not_found":
+            st.caption("👥 No match between these teams in the next few days on ESPN, so the prediction uses form only. "
+                       "Line-ups are checked for Big-5 and European games.")
+        if lu_status in ("not_announced", "not_found"):
+            with st.expander("Usual starting XI (last 10 games)"):
+                uc1, uc2 = st.columns(2)
+                for col, team in ((uc1, home_team), (uc2, away_team)):
+                    usual = state.usual_xi(team)
+                    col.markdown(f"**{team}**")
+                    col.caption(", ".join(f"{n} ({s:.0%})" for n, s in usual) if usual else "No line-up history.")
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric(f"{home_team} win", f"{pr['H']:.1%}", f"fair odds {1 / pr['H']:.2f}", delta_color="off")
+        m2.metric("Draw", f"{pr['D']:.1%}", f"fair odds {1 / pr['D']:.2f}", delta_color="off")
+        m3.metric(f"{away_team} win", f"{pr['A']:.1%}", f"fair odds {1 / pr['A']:.2f}", delta_color="off")
+        if any([odds_h, odds_d, odds_a, odds_o]):
+            st.markdown(" · ".join(filter(None, [
+                f"Home {edge_text(pr['H'], odds_h)}" if odds_h else "",
+                f"Draw {edge_text(pr['D'], odds_d)}" if odds_d else "",
+                f"Away {edge_text(pr['A'], odds_a)}" if odds_a else "",
+                f"Over 2.5 {edge_text(pr['goals']['over_2.5'], odds_o)}" if odds_o else ""])))
+            st.caption("Edge = model probability × odds − 1. In testing the model did NOT beat the market "
+                       "overall, so treat positive edges as a second opinion, not a guarantee.")
+
+        g = pr["goals"]
+        st.markdown('<div class="sub-header">⚽ Goals markets</div>', unsafe_allow_html=True)
+        g1, g2, g3, g4, g5 = st.columns(5)
+        g1.metric("Expected goals", f"{pr['xg_h']:.2f} – {pr['xg_a']:.2f}")
+        g2.metric("Over 1.5", f"{g['over_1.5']:.0%}")
+        g3.metric("Over 2.5", f"{g['over_2.5']:.0%}")
+        g4.metric("Over 3.5", f"{g['over_3.5']:.0%}")
+        g5.metric("Both teams score", f"{g['btts']:.0%}")
+        st.caption("Most likely scores: " + ", ".join(f"{s} ({p:.0%})" for p, s in pr["scores"]))
+
+        x = pr["X"]
+        st.markdown('<div class="sub-header">📊 Advanced stats (recent form, weighted)</div>', unsafe_allow_html=True)
+        stats = pd.DataFrame({
+            home_team: [state.league_of(home_team), f"{state.league_strength(home_team):.0f}", f"{x['elo_h']:.0f}",
+                        x["h_xgf_s"], x["h_xga_s"], x["h_sotf_s"], x["h_sota_s"], x["h_gf_s"], x["h_ga_s"], x["h_pts_s"]],
+            away_team: [state.league_of(away_team), f"{state.league_strength(away_team):.0f}", f"{x['elo_a']:.0f}",
+                        x["a_xgf_s"], x["a_xga_s"], x["a_sotf_s"], x["a_sota_s"], x["a_gf_s"], x["a_ga_s"], x["a_pts_s"]],
+        }, index=["Domestic league", "League strength (avg Elo)", "Elo rating", "xG for / game", "xG against / game", "Shots on target for", "Shots on target against",
+                  "Goals for / game", "Goals against / game", "Points / game"])
+        stats = stats.map(lambda v: f"{v:.2f}" if isinstance(v, float) else str(v))
+        st.dataframe(stats, width="stretch")
+        st.caption("Form numbers mix league and European games. A team from a weaker league can have big xG "
+                   "numbers, which is why Elo and league strength matter most in Europe.")
+        luck_h = x["h_gf_s"] - x["h_xgf_s"]
+        luck_a = x["a_gf_s"] - x["a_xgf_s"]
+        st.caption(f"Finishing vs xG (goals − xG per game): {home_team} {luck_h:+.2f}, {away_team} {luck_a:+.2f}. "
+                   "Big positive numbers often regress (the team has been lucky).")
+
+        h_log = match_lines(state.recent(home_team), home_team)
+        a_log = match_lines(state.recent(away_team), away_team)
+        h2h = state.head_to_head(home_team, away_team)
+        h2h_log = match_lines(h2h, home_team) if len(h2h) else ""
+
+        t1, t2, t3 = st.tabs(["Form", "Head-to-head", "🤖 AI analysis"])
+        with t1:
+            st.markdown(f"**{home_team}**")
+            st.code(h_log)
+            st.markdown(f"**{away_team}**")
+            st.code(a_log)
+            st.caption("* = xG estimated from shots (no real xG published for that match)")
+        with t2:
+            if h2h_log:
+                st.code(h2h_log)
             else:
-                pred = res['pred']
-                probs = res['prob']
-                feats = res['feats']
-                
-                # Create Strings for AI
-                h_log_str = get_match_string(res['h_match'], home_team)
-                a_log_str = get_match_string(res['a_match'], away_team)
-                h2h_log_str = get_match_string(res['h2h'], home_team)
-                
-                # --- CARD DISPLAY ---
-                if pred == 1:
-                    title = "HOME WIN PREDICTION"
-                    verdict = f"{home_team} to Win"
-                    bg_color = "#2e7d32" # Green
-                    conf_score = probs[1] * 100
-                    icon = "🏠"
-                    ai_verdict_text = f"{home_team} Win"
-                else:
-                    title = "AWAY WIN / DRAW PREDICTION"
-                    verdict = f"{away_team} +0.5 (Win/Draw)"
-                    bg_color = "#4353cc" # Blue
-                    conf_score = probs[0] * 100
-                    icon = "🚌"
-                    ai_verdict_text = f"{away_team} Win/Draw"
+                st.info("No head-to-head history since 2016.")
+        with t3:
+            with st.spinner("Generating analyst report..."):
+                st.markdown(gemini_analysis(home_team, away_team, pr, h_log, a_log, h2h_log, league, lineup_note))
 
-                st.markdown(f"""
-                <div style="background-color: {bg_color}; color: white; padding: 30px; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 5px;">
-                        <span style="font-size: 2rem;">{icon}</span>
-                        <h3 class="card-title">{title}</h3>
-                    </div>
-                    <h1 class="card-value">{verdict}</h1>
-                    <div style="margin-top: 15px;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-weight:600;">
-                            <span>Confidence</span>
-                            <span>{conf_score:.1f}%</span>
-                        </div>
-                        <div style="width:100%; background: rgba(255,255,255,0.3); height:10px; border-radius:5px; overflow:hidden;">
-                            <div style="width:{conf_score}%; background: #ffffff; height:100%;"></div>
-                        </div>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None):
+    pr = predict(h, a, kind, neutral)
+    best = max(("H", "D", "A"), key=lambda k: pr[k])
+    o = (odds or {}).get(best)
+    o = o if o is not None and pd.notna(o) else np.nan
+    return {
+        "Date": date_.strftime("%a %d %b"), "Competition": f"{COMP_ICON.get(comp, '⚽')} {comp}", "Match": f"{h} vs {a}",
+        "Pick": {"H": "Home", "D": "Draw", "A": "Away"}[best], "Prob": pr[best],
+        "Odds": o, "Edge": pr[best] * o - 1 if pd.notna(o) else np.nan,
+        "Strong": "✅" if pr[best] >= STRONG[kind] else "",
+        "H/D/A": f"{pr['H']:.0%} / {pr['D']:.0%} / {pr['A']:.0%}",
+        "Over 2.5": pr["goals"]["over_2.5"], "BTTS": pr["goals"]["btts"],
+    }
 
-                # --- TABS ---
-                st.markdown('<div class="sub-header">📊 Match Analysis</div>', unsafe_allow_html=True)
-                t1, t2, t3 = st.tabs(["Form Analysis", "H2H History", "🤖 AI Insights (Detailed)"])
-                
-                with t1:
-                    c1, c2 = st.columns(2)
-                    with c1: 
-                        st.markdown(f"**{home_team} Last 5 Matches:**")
-                        st.markdown(f"```\n{h_log_str}\n```")
-                    with c2: 
-                        st.markdown(f"**{away_team} Last 5 Matches:**")
-                        st.markdown(f"```\n{a_log_str}\n```")
 
-                with t2:
-                    if len(res['h2h']) > 0:
-                        st.write(f"**Last {len(res['h2h'])} Head-to-Head**")
-                        st.markdown(f"```\n{h2h_log_str}\n```")
-                        
-                        met1, met2, met3 = st.columns(3)
-                        met1.metric("H2H Home Wins", f"{feats['h2h_home_win_pct']*100:.0f}%")
-                        met2.metric("H2H Away Wins", f"{feats['h2h_away_win_pct']*100:.0f}%")
-                        met3.metric("Avg H2H Goals", f"{feats['h2h_avg_goals']:.2f}")
-                    else:
-                        st.info("No head-to-head history available.")
+with tab_fixtures:
+    rows, skipped = [], 0
+    eu = load_upcoming_europe(os.path.getmtime("upcoming_europe.csv") if os.path.exists("upcoming_europe.csv") else 0)
+    for _, f in eu.iterrows():
+        if f["home_team"] in state.form.index and f["away_team"] in state.form.index:
+            rows.append(fixture_row(f["date"], f["league"], f["home_team"], f["away_team"], "europe",
+                                    bool(f.get("neutral", False))))
+        else:
+            skipped += 1
+    fx = load_fixtures()
+    for _, f in fx.iterrows():
+        h, a = f["HomeTeam"], f["AwayTeam"]
+        if h in state.form.index and a in state.form.index:
+            rows.append(fixture_row(f["date"], f["league"], h, a, "league",
+                                    odds={"H": f.get("AvgH"), "D": f.get("AvgD"), "A": f.get("AvgA")}))
+    if not rows:
+        st.info("No fixtures published yet. football-data.co.uk usually posts the weekend's league games "
+                "(with odds) by Friday morning, and European fixtures appear after you run update_data.py.")
+    else:
+        table = pd.DataFrame(rows)
+        only_strong = st.toggle("Strong picks only", value=False)
+        if only_strong:
+            table = table[table["Strong"] == "✅"]
+        if table["Odds"].isna().all():
+            table = table.drop(columns=["Odds", "Edge"])
+        st.dataframe(table, width="stretch", hide_index=True, column_config={
+            "Prob": st.column_config.ProgressColumn("Prob", format="percent", min_value=0, max_value=1),
+            "Edge": st.column_config.NumberColumn(format="percent"),
+            "Over 2.5": st.column_config.NumberColumn(format="percent"),
+            "BTTS": st.column_config.NumberColumn(format="percent"),
+        })
+        st.caption(f"League odds are the market average from football-data.co.uk (no free odds for European games). "
+                   f"✅ = strong pick ({STRONG['league']:.0%}+ league, {STRONG['europe']:.0%}+ Europe)."
+                   + (f" {skipped} European games skipped (club has no match history yet)." if skipped else ""))
 
-                with t3:
-                    with st.spinner("Generating Analyst Report..."):
-                        ai_out = get_gemini_analysis(
-                            home_team, away_team, ai_verdict_text, int(conf_score),
-                            h_log_str, a_log_str, h2h_log_str, 
-                            f"{feats['h2h_avg_goals']:.2f}", f"{feats['h2h_home_win_pct']*100:.0f}%"
-                        )
-                        st.markdown(ai_out)
-
-                # --- ADDITIONAL INSIGHTS ---
-                st.markdown('<div class="sub-header">🔍 Additional Insights</div>', unsafe_allow_html=True)
-                
-                def stat_html(label, value):
-                    return f"""<div class="stat-box"><p class="stat-label">{label}</p><p class="stat-value">{value}</p></div>"""
-                
-                ic1, ic2 = st.columns(2)
-                with ic1:
-                    st.markdown("**Key Statistics:**")
-                    st.markdown(stat_html("Home Form (Last 5)", f"{int(feats['home_form_points_5'])} pts"), unsafe_allow_html=True)
-                    st.markdown(stat_html("Away Form (Last 5)", f"{int(feats['away_form_points_5'])} pts"), unsafe_allow_html=True)
-                    st.markdown(stat_html("Home xG Advantage", f"{(feats['home_xg'] - feats['away_xg']):.2f}"), unsafe_allow_html=True)
-                
-                with ic2:
-                    st.markdown("**Performance Metrics:**")
-                    st.markdown(stat_html("Home Goals/Game", f"{feats['home_form_goals_for_5']:.2f}"), unsafe_allow_html=True)
-                    st.markdown(stat_html("Away Goals/Game", f"{feats['away_form_goals_for_5']:.2f}"), unsafe_allow_html=True)
-                    st.markdown(stat_html("Defensive Ratio", f"{(feats['home_form_goals_against_5'] - feats['away_form_goals_against_5']):.2f}"), unsafe_allow_html=True)
-
-                
+with tab_model:
+    st.markdown("Tested on **2025-26 and 2026-27** matches the model never saw during training.")
+    for kind, title in (("league", "⚽ League matches (Big-5 + 6 more leagues)"),
+                        ("europe", "🏆 European matches (Champions, Europa, Conference League)")):
+        r = report[kind]
+        c = r["candidates"][r["result_model"]]
+        st.markdown(f"#### {title}")
+        st.caption(f"{r['matches']:,} matches used, {r['test_matches']:,} in the test")
+        k1, k2, k3 = st.columns(3)
+        if "bookmaker" in r:
+            k1.metric("Result accuracy", f"{c['accuracy']:.1%}", f"bookmakers {r['bookmaker']['accuracy']:.1%}",
+                      delta_color="off")
+        else:
+            k1.metric("Result accuracy", f"{c['accuracy']:.1%}", f"ratings-only {r['baseline']['accuracy']:.1%}",
+                      delta_color="off")
+        k2.metric("Over/Under 2.5 accuracy", f"{r['over25_accuracy']:.1%}")
+        k3.metric("BTTS accuracy", f"{r['btts_accuracy']:.1%}")
+        st.dataframe(pd.DataFrame(r["confidence_bands"]).rename(
+            columns={"band": "Confidence", "matches": "Matches", "hit_rate": "Pick correct"}),
+            hide_index=True, width="stretch",
+            column_config={"Pick correct": st.column_config.NumberColumn(format="percent")})
+        le = r.get("lineup_effect")
+        if le:
+            st.info(f"👥 Line-ups: on {le['matches']:,} test matches where both XIs were known, accuracy went from "
+                    f"{le['accuracy_without']:.1%} (form only) to {le['accuracy_with']:.1%} with line-ups.")
+        bt = r.get("backtest")
+        if bt and bt["bets"]:
+            st.warning(f"Honest backtest: betting every 'value' edge over 5% at average odds gave "
+                       f"{bt['bets']} bets, {bt['win_rate']:.0%} won, ROI {bt['roi']:+.1%}. No free model reliably "
+                       "beats the bookmakers. Use the strong picks and stake small.")

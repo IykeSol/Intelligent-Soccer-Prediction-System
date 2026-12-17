@@ -16,3 +16,40 @@ An advanced football match prediction system that leverages a multi-layered anal
 *   **Multi-League Support:** Fully functional for the English Premier League, Spanish La Liga, and German Bundesliga.
 *   **Historical Head-to-Head Analysis:** Leverages a comprehensive historical dataset to analyze past meetings between teams, providing crucial context for the AI verdict.
 *   **Interactive Web Interface:** Built with Streamlit for a clean, user-friendly, and responsive experience.
+
+### 🔄 Keeping it up to date
+
+Data comes free from [football-data.co.uk](https://www.football-data.co.uk): results, shots, shots on target, corners, cards, bookmaker odds, and real xG from 2026-27 onwards. FBref xG covers 2020-21 to 2024-25. Matches with no published xG use an estimate based on shots.
+
+**European competitions:** Champions League, Europa League and Conference League results and shots come from ESPN's free API. The app also tracks 14 more European leagues (Portugal, Netherlands, Belgium, Turkey, Scotland, Greece, Austria, Switzerland, Denmark, Norway, Sweden, Poland, Romania, Russia). One Elo rating system covers every club, so European results rate the leagues against each other.
+
+**Line-ups:** starting XIs for every Big-5 and European cup match since 2021 come from ESPN (`lineups.csv`). The model measures how many regular starters are missing. In the app, confirmed line-ups are pulled automatically about 1 hour before kickoff and included in the prediction. The first `update_data.py` run downloads about 12,000 line-ups (20–40 min); later runs only fetch new matches. Use `--skip-lineups` to skip this step.
+
+```bash
+python update_data.py      # download the latest results  -> matches.csv, upcoming_europe.csv
+python train_model.py      # retrain + honest backtest     -> model_bundle.joblib, model_report.json
+streamlit run app.py
+```
+
+Run both after each matchday (e.g. Monday and Thursday). `football_core.py` holds the feature engine that training and the app share.
+
+
+### 🌐 Vercel website (`web/` folder)
+
+A fast, phone-friendly version of the app. It runs on Vercel and uses **the same trained model**.
+`export_web.py` runs the real model on every pairing and saves the outputs. The website only applies the same final
+formulas. The export stops with an error if anything differs from the Python model, and
+`node web/test-model.mjs` checks the JavaScript maths against Python (it matched to within 0.000000002).
+
+```bash
+python export_web.py        # after train_model.py
+node web/test-model.mjs     # confirms website = Python model
+node web/dev-server.mjs     # local preview on http://localhost:3000
+```
+
+**Deploy:** on vercel.com, choose *Add New → Project*, import this GitHub repo, and set **Root Directory = `web`** (no build
+command). Add the environment variable `GEMINI_API_KEY` for the AI analysis.
+
+**Daily updates:** `.github/workflows/daily-update.yml` runs every morning. It downloads new results and line-ups,
+retrains, exports, checks, and pushes. That redeploys the Vercel site and the Streamlit app automatically.
+The Streamlit app (`app.py`) keeps working as a backup.

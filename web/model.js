@@ -1,0 +1,85 @@
+// The website's only maths. Every number starts from the trained Python model's own outputs
+// (exported by export_web.py); this file just applies the same fixed formulas as app.py:
+//   softmax of the logistic-regression logits -> Home / Draw / Away
+//   Poisson score grid with the same draw correction -> goals markets
+//   line-up features (same rules as football_core.py) -> exact linear adjustment
+// node web/test-model.mjs checks these against Python's results.
+
+export function softmax(z) {
+  const m = Math.max(...z);
+  const e = z.map((v) => Math.exp(v - m));
+  const s = e.reduce((a, b) => a + b, 0);
+  return e.map((v) => v / s);
+}
+
+function pmf(lam, max) {
+  const out = [Math.exp(-lam)];
+  for (let k = 1; k <= max; k++) out.push((out[k - 1] * lam) / k);
+  return out;
+}
+
+export function scoreMatrix(lh, la, max = 10, rho = -0.05) {
+  const ph = pmf(lh, max), pa = pmf(la, max);
+  const m = ph.map((h) => pa.map((a) => h * a));
+  m[0][0] *= 1 - lh * la * rho;
+  m[0][1] *= 1 + lh * rho;
+  m[1][0] *= 1 + la * rho;
+  m[1][1] *= 1 - rho;
+  const total = m.flat().reduce((a, b) => a + b, 0);
+  return m.map((row) => row.map((v) => v / total));
+}
+
+export function markets(m) {
+  const r = { home: 0, draw: 0, away: 0, "over_1.5": 0, "over_2.5": 0, "over_3.5": 0, btts: 0 };
+  m.forEach((row, i) => row.forEach((v, j) => {
+    if (i > j) r.home += v; else if (i === j) r.draw += v; else r.away += v;
+    if (i + j > 1.5) r["over_1.5"] += v;
+    if (i + j > 2.5) r["over_2.5"] += v;
+    if (i + j > 3.5) r["over_3.5"] += v;
+    if (i > 0 && j > 0) r.btts += v;
+  }));
+  return r;
+}
+
+// --- line-ups (mirrors football_core.lineup_metrics / _lineup_features) ---
+export function lineupMetrics(history, xi, params) {
+  if (!xi || !xi.length || history.length < params.min_history) return null;
+  const counts = new Map();
+  history.forEach((h) => h.forEach((p) => counts.set(p, (counts.get(p) || 0) + 1)));
+  const share = (p) => (counts.get(p) || 0) / history.length;
+  const xiSet = new Set(xi.map(String));
+  const strength = [...xiSet].reduce((a, p) => a + share(p), 0) / xiSet.size;
+  const missing = [...counts.keys()]
+    .filter((p) => share(p) >= params.regular_share && !xiSet.has(p))
+    .sort((a, b) => share(b) - share(a));
+  return { strength, missing };
+}
+
+export function lineupFeatures(h, a, center) {
+  const known = h && a ? 1 : 0;
+  const hs = h ? h.strength : center, as = a ? a.strength : center;
+  const hm = h ? h.missing.length : 0, am = a ? a.missing.length : 0;
+  return {
+    lu_known: known, h_lu_str: (hs - center) * known, a_lu_str: (as - center) * known,
+    h_lu_missing: hm * known, a_lu_missing: am * known, lu_str_diff: (hs - as) * known,
+  };
+}
+
+// raw = [logit_A, logit_D, logit_H, log_home_goals, log_away_goals] from export_web.py
+export function predict(raw, opts = {}) {
+  let z = raw.slice(0, 3), lh = raw[3], la = raw[4];
+  if (opts.lineupFeatures && opts.weights) {
+    const w = opts.weights, x = w.features.map((f) => opts.lineupFeatures[f]);
+    const dot = (row) => row.reduce((s, c, k) => s + c * x[k], 0);
+    z = z.map((v, c) => v + dot(w.result[c]));
+    lh += dot(w.home_goals);
+    la += dot(w.away_goals);
+  }
+  const [A, D, H] = softmax(z);
+  const lamH = Math.exp(lh), lamA = Math.exp(la);
+  const m = scoreMatrix(lamH, lamA, opts.maxGoals ?? 10, opts.rho ?? -0.05);
+  const scores = [];
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) scores.push([m[i][j], `${i}-${j}`]);
+  scores.sort((a, b) => b[0] - a[0]);
+  return { H, D, A, lamH, lamA, goals: markets(m), scores: scores.slice(0, 5) };
+}

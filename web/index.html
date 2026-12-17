@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Predictor Pro · Football predictions</title>
+  <meta name="description" content="Football match predictions from a model trained on 60,000+ matches: results, goals, xG form, line-ups.">
+  <meta name="theme-color" content="#0a0f1c">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand">
+        <span class="logo">⚽</span>
+        <div>
+          <div class="brand-name">Predictor <span>Pro</span></div>
+          <div class="brand-sub" id="dataStamp">Loading data…</div>
+        </div>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="predict" role="tab">Predict</button>
+        <button class="tab" data-tab="fixtures" role="tab">Fixtures</button>
+        <button class="tab" data-tab="accuracy" role="tab">Accuracy</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- PREDICT -->
+    <section id="tab-predict" class="panel active">
+      <div class="card picker">
+        <label class="field">
+          <span>Competition</span>
+          <select id="compSelect"></select>
+        </label>
+        <div class="teams-row">
+          <label class="field">
+            <span>Home</span>
+            <select id="homeSelect"></select>
+          </label>
+          <button class="swap" id="swapBtn" title="Swap teams" aria-label="Swap home and away">⇄</button>
+          <label class="field">
+            <span>Away</span>
+            <select id="awaySelect"></select>
+          </label>
+        </div>
+        <div class="options-row">
+          <label class="toggle hidden" id="neutralWrap"><input type="checkbox" id="neutralBox"><span>Neutral venue (final)</span></label>
+          <details class="odds">
+            <summary>Your bookmaker's odds (optional)</summary>
+            <div class="odds-grid">
+              <label>Home<input type="number" step="0.01" min="1" id="oddsH" inputmode="decimal"></label>
+              <label>Draw<input type="number" step="0.01" min="1" id="oddsD" inputmode="decimal"></label>
+              <label>Away<input type="number" step="0.01" min="1" id="oddsA" inputmode="decimal"></label>
+              <label>Over 2.5<input type="number" step="0.01" min="1" id="oddsO" inputmode="decimal"></label>
+            </div>
+          </details>
+        </div>
+        <button class="primary" id="predictBtn">Predict match</button>
+      </div>
+
+      <div id="result" class="hidden"></div>
+    </section>
+
+    <!-- FIXTURES -->
+    <section id="tab-fixtures" class="panel">
+      <div class="fx-head">
+        <div class="chips" id="fxChips"></div>
+        <label class="toggle"><input type="checkbox" id="strongOnly"><span>Strong picks only</span></label>
+      </div>
+      <div id="fxList"></div>
+    </section>
+
+    <!-- ACCURACY -->
+    <section id="tab-accuracy" class="panel">
+      <div id="accuracy"></div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    Predictions are probabilities, not guarantees. In testing the model was about as accurate as bookmakers and did not
+    beat them over time. Bet responsibly and only with money you can afford to lose. 18+.
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+# Every day: download new results + line-ups, retrain, export for the website, check, publish.
+# A push to GitHub then redeploys the Vercel site and the Streamlit app automatically.
+# If any check fails, nothing is committed and both sites keep yesterday's (working) data.
+name: Daily data update
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # 05:00 UTC = 06:00 in Lagos
+  workflow_dispatch: {}   # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore download cache (keeps line-ups so only new matches are fetched)
+        uses: actions/cache@v4
+        with:
+          path: data_cache
+          key: data-cache-${{ github.run_id }}
+          restore-keys: data-cache-
+
+      - run: pip install -r requirements.txt
+
+      - name: Update data
+        run: python update_data.py
+
+      - name: Retrain
+        run: python train_model.py
+
+      - name: Export for the website (fails if outputs don't match the model)
+        run: python export_web.py
+
+      - name: Check website maths = Python model
+        run: node web/test-model.mjs
+
+      - name: Commit and push
+        run: |
+          git config user.name "predictor-bot"
+          git config user.email "predictor-bot@users.noreply.github.com"
+          git add matches.csv lineups.csv upcoming_europe.csv team_names.json model_bundle.joblib model_report.json web/data web/selftest.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Daily data update $(date -u +%Y-%m-%d)"
+          git push

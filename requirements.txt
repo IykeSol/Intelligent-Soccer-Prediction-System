@@ -1,11 +1,9 @@
 streamlit
 requests
 pandas
-google-generativeai
-scikit-learn
-toml
-soccerdata
-plotly
 numpy
+scipy
+scikit-learn
+joblib
 openpyxl
-duckduckgo_search
+google-generativeai
