@@ -51,15 +51,28 @@ def parse_odds(comp):
         tot = o.get("total") or {}
         ov, ol = _price(tot.get("over"))
         un, ul = _price(tot.get("under"))
-        if ov and str(ol).lstrip("o") == "2.5":
-            out["O25"] = ov
-        if un and str(ul).lstrip("u") == "2.5":
-            out["U25"] = un
+        # over/under at whatever line is offered: keys O25/U25, O35/U35, O15/U15 ...
+        for price, line, tag in ((ov, ol, "O"), (un, ul, "U")):
+            try:
+                x = float(str(line).lstrip("ou"))
+            except ValueError:
+                continue
+            if price and x % 1 == 0.5:
+                out[f"{tag}{int(x * 10)}"] = price
         sp = o.get("pointSpread") or {}
-        for side, key in (("home", "1X"), ("away", "X2")):
+        for side, s in (("home", "H"), ("away", "A")):
             price, line = _price(sp.get(side))
-            if price and str(line) == "+0.5":   # +0.5 goals = win or draw
-                out[key] = price
+            if not price:
+                continue
+            if str(line) == "+0.5":              # +0.5 goals = win or draw
+                out["1X" if s == "H" else "X2"] = price
+            elif line and str(line) not in ("-0.5",):
+                try:
+                    x = float(line)
+                except ValueError:
+                    continue
+                if x % 1 == 0.5:                 # handicap, e.g. H-1.5 = home wins by 2+, A+1.5 = away loses by at most 1
+                    out[f"{s}{x:+.1f}"] = price
         return out
     return None
 

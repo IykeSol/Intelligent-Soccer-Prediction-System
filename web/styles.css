@@ -225,3 +225,8 @@ select:focus, input:focus { border-color: var(--home); }
 .leg-odds { text-align: right; white-space: nowrap; }
 .leg-odds b { display: block; font-size: 16px; }
 .leg-odds small { color: var(--muted); font-size: 12px; }
+.fam { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.fam-result { background: rgba(99,140,255,.18); color: #9db4ff; }
+.fam-chance { background: rgba(255,190,80,.16); color: #ffcf80; }
+.fam-goals { background: rgba(184,245,60,.14); color: var(--lime); }
+#slipChips { margin-top: 14px; }

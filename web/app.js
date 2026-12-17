@@ -356,33 +356,44 @@ function renderFixtures() {
 
 // ---------- SLIPS ----------
 async function initSlips() {
-  let d;
-  try { d = await getJSON("/data/slips.json"); } catch { $("#slips").innerHTML = `<div class="card empty">Slips not available.</div>`; return; }
+  try { S.slips = await getJSON("/data/slips.json"); } catch { $("#slips").innerHTML = `<div class="card empty">Slips not available.</div>`; return; }
+  S.slipStyle = S.slips.styles?.[0]?.key;
+  renderSlips();
+}
+
+function slipCard(s) {
   const now = Date.now();
+  if (!s.legs.length) return `<div class="card slip"><div class="slip-head"><div class="slip-target">${s.target} odds</div></div>
+    <div class="note">Not enough upcoming matches with odds for this style yet. Weekend games usually appear by Friday.</div></div>`;
+  const started = s.legs.some((l) => l.kickoff && Date.parse(l.kickoff) < now);
+  return `<div class="card slip">
+    <div class="slip-head">
+      <div><div class="slip-target">${s.target} odds</div><div class="note">${s.legs.length} selections · total <b>${s.total_odds.toFixed(2)}</b></div></div>
+      <div class="slip-chance"><b>${pct(s.chance, s.chance < 0.1 ? 1 : 0)}</b><small>chance all win</small></div>
+    </div>
+    ${started ? `<div class="warn">Some of these games have already kicked off. The list refreshes every morning.</div>` : ""}
+    <div class="legs">${s.legs.map((l) => {
+      const k = l.kickoff ? new Date(l.kickoff).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
+        : new Date(l.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+      const fam = { result: "Result", chance: "Double chance / handicap", goals: "Goals" }[l.family] || "";
+      return `<div class="leg"><div><div class="leg-pick">${esc(l.pick)}</div>
+        <div class="note">${compMeta(l.comp)?.icon || "⚽"} ${esc(l.home)} v ${esc(l.away)} · ${esc(k)}${fam ? ` · <span class="fam fam-${l.family}">${fam}</span>` : ""}</div></div>
+        <div class="leg-odds"><b>${l.odds.toFixed(2)}${l.estimated ? "*" : ""}</b><small>${pct(l.prob)}</small></div></div>`;
+    }).join("")}</div>
+    <div class="note">Stake 100 → returns ${Math.round(100 * s.total_odds).toLocaleString()} if all win. Average return per 100 staked: <b>${Math.round(100 * s.expected_return)}</b>${s.expected_return < 1 ? " (below 100 = loses money on average)" : ""}.</div>
+  </div>`;
+}
+
+function renderSlips() {
+  const d = S.slips;
   const when = new Date(d.generated_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const cards = d.slips.map((s) => {
-    if (!s.legs.length) return `<div class="card slip"><div class="slip-head"><div class="slip-target">${s.target} odds</div></div>
-      <div class="note">Not enough upcoming matches with odds yet. Weekend games usually appear by Friday.</div></div>`;
-    const started = s.legs.some((l) => l.kickoff && Date.parse(l.kickoff) < now);
-    return `<div class="card slip">
-      <div class="slip-head">
-        <div><div class="slip-target">${s.target} odds</div><div class="note">${s.legs.length} selections · total <b>${s.total_odds.toFixed(2)}</b></div></div>
-        <div class="slip-chance"><b>${pct(s.chance, s.chance < 0.1 ? 1 : 0)}</b><small>chance all win</small></div>
-      </div>
-      ${started ? `<div class="warn">Some of these games have already kicked off. The list refreshes every morning.</div>` : ""}
-      <div class="legs">${s.legs.map((l) => {
-        const k = l.kickoff ? new Date(l.kickoff).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
-          : new Date(l.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-        return `<div class="leg"><div><div class="leg-pick">${esc(l.pick)}</div>
-          <div class="note">${compMeta(l.comp)?.icon || "⚽"} ${esc(l.home)} v ${esc(l.away)} · ${esc(k)}</div></div>
-          <div class="leg-odds"><b>${l.odds.toFixed(2)}${l.estimated ? "*" : ""}</b><small>${pct(l.prob)}</small></div></div>`;
-      }).join("")}</div>
-      <div class="note">Stake 100 → returns ${Math.round(100 * s.total_odds).toLocaleString()} if all win. Average return per 100 staked: <b>${Math.round(100 * s.expected_return)}</b>${s.expected_return < 1 ? " (below 100 = loses money on average)" : ""}.</div>
-    </div>`;
-  }).join("");
+  const style = d.styles.find((x) => x.key === S.slipStyle) || d.styles[0];
   $("#slips").innerHTML = `<div class="info">🎟️ Each slip is the combination of upcoming selections with the <b>highest chance of all winning</b> for that total odds. Chances use the model + bookmaker odds (the most accurate version in testing). Built ${esc(when)} from ${d.matches_considered} matches.</div>
-    ${cards}
-    <div class="warn">Be honest with yourself: more odds = much lower chance. Every extra selection also adds the bookmaker's margin, so accumulators lose more on average than single bets. * = double-chance odds estimated from the 1X2 prices; check your bookmaker's real price. Odds move, so check them before you bet, and stake only what you can afford to lose.</div>`;
+    <div class="chips" id="slipChips">${d.styles.map((x) => `<button class="chip ${x.key === style.key ? "on" : ""}" data-k="${x.key}">${esc(x.name)}</button>`).join("")}</div>
+    <div class="note" style="margin:6px 0 12px">${esc(style.desc)}</div>
+    ${style.slips.map(slipCard).join("")}
+    <div class="warn">Be honest with yourself: more odds = much lower chance. Every extra selection also adds the bookmaker's margin, so accumulators lose more on average than single bets. * = estimated from the 1X2 prices; check your bookmaker's real price. Odds move, so check them before you bet, and stake only what you can afford to lose.</div>`;
+  $("#slipChips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.slipStyle = b.dataset.k; renderSlips(); }));
 }
 
 // ---------- ACCURACY ----------

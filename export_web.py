@@ -29,7 +29,7 @@ from football_core import (BIG5, EUROPE_COMPS, LINEUP_CENTER, LINEUP_HISTORY, LI
                            score_matrix)
 from lineups import LINEUP_COMPS, RAW_FILE, load_name_map
 from odds_feed import upcoming_with_odds
-from slips import build_slips
+from slips import build_slips, leg_probabilities
 
 OUT = os.path.join("web", "data")
 LU_COLS = ["lu_known", "h_lu_str", "a_lu_str", "h_lu_missing", "a_lu_missing", "lu_str_diff"]
@@ -305,9 +305,13 @@ def fixtures(state, lin):
         p = mk if mk is not None else lin[kind].res.predict_proba(X)[0]
         goals = markets_from_matrix(score_matrix(float(np.exp(lh[0])), float(np.exp(la[0]))))
         o25 = apply_over_market(models, goals["over_2.5"], f["odds"])
-        out.append({**f, "kind": kind, "raw": [r6(v) for v in (*z[0], lh[0], la[0])], "with_odds": mk is not None,
-                    "probs": {"A": float(p[0]), "D": float(p[1]), "H": float(p[2]),
-                              "O25": float(o25 if o25 is not None else goals["over_2.5"])}})
+        probs = {"A": float(p[0]), "D": float(p[1]), "H": float(p[2]),
+                 "O25": float(o25 if o25 is not None else goals["over_2.5"])}
+        row = {**f, "kind": kind, "raw": [r6(v) for v in (*z[0], lh[0], la[0])], "with_odds": mk is not None,
+               "probs": probs}
+        if mk is not None:   # every market with odds, from a score grid fitted to the calibrated numbers
+            row["leg_probs"], _ = leg_probabilities(probs, float(np.exp(lh[0])), float(np.exp(la[0])), f["odds"])
+        out.append(row)
     return sorted(out, key=lambda r: (r["date"], r.get("kickoff") or ""))
 
 
@@ -315,10 +319,10 @@ def slips_for(fx):
     """Accumulators from matches that haven't started (kickoff known and in the future, or a future date)."""
     now = pd.Timestamp.now(tz="UTC")
     today = now.strftime("%Y-%m-%d")
-    future = [f for f in fx if f["odds"] and ((f.get("kickoff") and pd.Timestamp(f["kickoff"]) > now)
+    future = [f for f in fx if f.get("leg_probs") and ((f.get("kickoff") and pd.Timestamp(f["kickoff"]) > now)
                                              or (not f.get("kickoff") and f["date"] > today))]
     return {"generated_at": now.isoformat(timespec="minutes"), "matches_considered": len(future),
-            "slips": build_slips(future)}
+            "styles": build_slips(future)}
 
 
 def strong_threshold(rep):
@@ -387,9 +391,10 @@ def main():
     print(f"\n🔒 Checks passed: {report['pairs']:,} pairings reproduce the Python model exactly, "
           f"{report['lineup_checks']} real line-up cases match")
     print(f"📅 {len(fx)} upcoming fixtures exported ({sum(1 for f in fx if f['odds'])} with odds)")
-    for x in sl["slips"]:
-        print(f"   🎟️  {x['target']} odds: " + (f"{len(x['legs'])} legs, total {x['total_odds']}, model chance {x['chance']:.1%}"
-                                             if x["legs"] else "not enough matches with odds"))
+    for st in sl["styles"]:
+        print(f"   🎟️  {st['name']}: " + " | ".join(
+            f"{x['target']}: {len(x['legs'])} legs {x['chance']:.1%}" if x["legs"] else f"{x['target']}: none"
+            for x in st["slips"]))
     print(f"💾 Website data written to {OUT}/  (now run: node web/test-model.mjs)")
 
 

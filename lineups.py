@@ -25,6 +25,9 @@ LINEUP_COMPS = {"Premier League": "eng.1", "La Liga": "esp.1", "Bundesliga": "ge
                 "Conference League": "uefa.europa.conf"}
 FIRST_DATE = pd.Timestamp("2021-07-01")
 RAW_FILE = os.path.join(CACHE_DIR, "lineups_raw.jsonl")
+STATS_RAW = os.path.join(CACHE_DIR, "player_stats_raw.jsonl")
+STATS_FILE = "player_stats.csv"
+STAT_KEYS = ["totalGoals", "goalAssists", "totalShots", "shotsOnTarget"]
 OUTPUT = "lineups.csv"
 NAMES_FILE = "team_names.json"
 
@@ -39,6 +42,76 @@ def _starters(summary):
         if len(xi) >= 10:
             out[str(r["team"]["id"])] = xi
     return out
+
+
+def _player_stats(summary):
+    """{espn_team_id: {player_id: [starter, goals, assists, shots, shots_on_target]}} for everyone who played."""
+    out = {}
+    for r in summary.get("rosters", []):
+        team = {}
+        for p in r.get("roster", []):
+            if not (p.get("starter") or p.get("subbedIn")):
+                continue
+            st = {s.get("name"): s.get("value") for s in p.get("stats", []) if isinstance(s, dict)}
+            team[str(p["athlete"]["id"])] = [int(bool(p.get("starter")))] + [float(st.get(k) or 0) for k in STAT_KEYS]
+        if team:
+            out[str(r["team"]["id"])] = team
+    return out
+
+
+def _stats_done():
+    done = set()
+    if os.path.exists(STATS_RAW):
+        with open(STATS_RAW, encoding="utf-8") as f:
+            for line in f:
+                done.add(json.loads(line)["id"])
+    return done
+
+
+def download_player_stats(workers=8):
+    """Per-player match stats (goals, assists, shots) for every match in lineups_raw.jsonl not yet fetched."""
+    done = _stats_done()
+    todo = []
+    with open(RAW_FILE, encoding="utf-8") as f:
+        for line in f:
+            rec = json.loads(line)
+            if rec["id"] not in done and rec["comp"] in LINEUP_COMPS:
+                todo.append((LINEUP_COMPS[rec["comp"]], rec["id"]))
+                done.add(rec["id"])
+    print(f"   player stats: {len(todo)} matches to download")
+    lock, failed = threading.Lock(), 0
+    with open(STATS_RAW, "a", encoding="utf-8") as out, ThreadPoolExecutor(workers) as pool:
+        futures = {pool.submit(_fetch_summary, slug, eid): eid for slug, eid in todo}
+        for i, fut in enumerate(as_completed(futures), 1):
+            try:
+                stats = _player_stats(fut.result())
+            except Exception:
+                failed += 1
+                continue
+            with lock:
+                out.write(json.dumps({"id": futures[fut], "stats": stats}) + "\n")
+            if i % 500 == 0:
+                out.flush()
+                print(f"   ... {i}/{len(todo)}", flush=True)
+    if failed:
+        print(f"   ⚠️  {failed} matches failed (retried next run)")
+    return build_player_stats_csv()
+
+
+def build_player_stats_csv():
+    if not os.path.exists(STATS_RAW):
+        return None
+    rows = []
+    with open(STATS_RAW, encoding="utf-8") as f:
+        for line in f:
+            rec = json.loads(line)
+            for tid, team in rec["stats"].items():
+                for pid, v in team.items():
+                    rows.append([rec["id"], tid, pid, *v])
+    df = pd.DataFrame(rows, columns=["event_id", "team_id", "player_id", "starter", "goals", "assists", "shots", "sot"])
+    df.to_csv(STATS_FILE, index=False)
+    print(f"✅ player stats for {df['event_id'].nunique()} matches saved to {STATS_FILE}")
+    return df
 
 
 def _fetch_summary(slug, event_id):

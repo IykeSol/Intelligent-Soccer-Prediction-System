@@ -459,10 +459,15 @@ with tab_slips:
         st.info("🎟️ Each slip is the combination of upcoming selections with the **highest chance of all winning** for "
                 f"that total odds. Chances use the model + bookmaker odds. Built from {slips_data['matches_considered']} "
                 "upcoming matches with odds (ESPN/DraftKings and football-data.co.uk).")
-        for sl in slips_data["slips"]:
+        styles = slips_data["styles"]
+        pick = st.radio("Slip style", [x["name"] for x in styles], horizontal=True)
+        style = next(x for x in styles if x["name"] == pick)
+        st.caption(style["desc"])
+        fam_name = {"result": "Result", "chance": "Double chance / handicap", "goals": "Goals"}
+        for sl in style["slips"]:
             st.markdown(f"### {sl['target']} odds")
             if not sl["legs"]:
-                st.caption("Not enough upcoming matches with odds yet. Weekend games usually appear by Friday.")
+                st.caption("Not enough upcoming matches with odds for this style yet. Weekend games usually appear by Friday.")
                 continue
             c1, c2, c3 = st.columns(3)
             c1.metric("Total odds", f"{sl['total_odds']:.2f}")
@@ -473,10 +478,11 @@ with tab_slips:
                 "Kick-off": (pd.Timestamp(l["kickoff"]).tz_convert("Africa/Lagos").strftime("%a %d %b %H:%M")
                              if l.get("kickoff") else l["date"]),
                 "Match": f"{l['home']} v {l['away']}", "Competition": l["comp"], "Selection": l["pick"],
+                "Type": fam_name.get(l.get("family"), ""),
                 "Odds": f"{l['odds']:.2f}{'*' if l['estimated'] else ''}", "Chance": f"{l['prob']:.0%}"}
                 for l in sl["legs"]]), hide_index=True, width="stretch")
         st.warning("More odds = much lower chance. Every extra selection adds the bookmaker's margin, so accumulators "
-                   "lose more on average than single bets. * = double-chance odds estimated from the 1X2 prices. "
+                   "lose more on average than single bets. * = estimated from the 1X2 prices. "
                    "Check odds with your bookmaker and stake only what you can afford to lose.")
 
 with tab_model:
