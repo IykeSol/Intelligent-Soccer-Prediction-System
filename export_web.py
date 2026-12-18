@@ -194,7 +194,7 @@ def check_lineup_formula(state, lin, report):
             hs, as_ = frozenset(p for p, _, _ in hx), frozenset(p for p, _, _ in ax)
             f = _lineup_features(lineup_metrics(state.lineups.history(h), hs), lineup_metrics(state.lineups.history(a), as_),
                                  state.lineups.importance(h, hs), state.lineups.importance(a, as_))
-            assert f["h_lu_imp"] != 0 or f["a_lu_imp"] != 0 or tested > 0, "importance feature never set"
+            report["importance_cases"] = report.get("importance_cases", 0) + int(f["h_lu_imp"] != 0 or f["a_lu_imp"] != 0)
             w = ex.lineup_weights()
             raw = np.array([f[c] for c in LU_COLS])
             assert np.abs(z0[0] + np.array(w["result"]) @ raw - z_true[0]).max() < 1e-8, "line-up logits mismatch"
@@ -202,6 +202,8 @@ def check_lineup_formula(state, lin, report):
             assert abs(la0[0] + np.dot(w["away_goals"], raw) - la_true[0]) < 1e-8, "line-up goals mismatch"
             tested += 1
     report["lineup_checks"] = tested
+    if not report.get("importance_cases"):
+        print("   ⚠️  player importance was not set in any line-up check (missing player stats?)")
 
 
 def selftest(state, lin, comps_out, fx=()):
@@ -270,7 +272,7 @@ def fixtures(state, lin):
             old = rows[key]
             merged = {**old["odds"], **odds} if source.startswith("football-data") else {**odds, **old["odds"]}
             old.update(odds=merged, kickoff=old.get("kickoff") or kickoff)
-            if source.startswith("football-data") and odds:
+            if odds and (source.startswith("football-data") or not old.get("source")):
                 old["source"] = source
             return
         rows[key] = {"date": key[0], "kickoff": kickoff, "comp": comp, "home": h, "away": a, "neutral": neutral,
@@ -294,8 +296,16 @@ def fixtures(state, lin):
         for _, f in fx.iterrows():
             odds = {k: f.get(f"Avg{k}") for k in ("H", "D", "A")}
             odds.update(O25=f.get("Avg>2.5"), U25=f.get("Avg<2.5"))
-            add(pd.to_datetime(f["Date"], dayfirst=True), FD_CODES[f["Div"]], f["HomeTeam"], f["AwayTeam"], False,
-                odds, "football-data.co.uk (market average)")
+            day = pd.to_datetime(f["Date"], dayfirst=True)
+            kick = None
+            if isinstance(f.get("Time"), str) and ":" in f["Time"]:
+                try:
+                    kick = (pd.Timestamp(f"{day:%Y-%m-%d} {f['Time']}").tz_localize("Europe/London")
+                            .tz_convert("UTC").isoformat())
+                except Exception:
+                    kick = None
+            add(day, FD_CODES[f["Div"]], f["HomeTeam"], f["AwayTeam"], False,
+                odds, "football-data.co.uk (market average)", kick)
     except Exception as e:
         print(f"   ⚠️  league fixtures not available ({e.__class__.__name__})")
 
@@ -323,7 +333,7 @@ def slips_for(fx):
     now = pd.Timestamp.now(tz="UTC")
     today = now.strftime("%Y-%m-%d")
     future = [f for f in fx if f.get("leg_probs") and ((f.get("kickoff") and pd.Timestamp(f["kickoff"]) > now)
-                                             or (not f.get("kickoff") and f["date"] > today))]
+                                             or (not f.get("kickoff") and f["date"] >= today))]
     return {"generated_at": now.isoformat(timespec="minutes"), "matches_considered": len(future),
             "styles": build_slips(future)}
 

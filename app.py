@@ -115,12 +115,22 @@ def load_upcoming_europe(mtime):
 
 
 @st.cache_data(ttl=1800, show_spinner="Building slips from upcoming odds...")
-def load_slips(_slot):
-    """Same slips as the website: live odds -> model + odds probabilities -> best combinations."""
+def _build_slips(slot, model_mtime):
+    """Same slips as the website: live odds -> model + odds probabilities -> best combinations.
+    Raises on failure so a failed attempt is not cached."""
     from export_web import LinearExport, fixtures, slips_for
+    lin = {k: LinearExport(bundle[k]) for k in ("league", "europe")}
+    out = slips_for(fixtures(state, lin))
+    # fixtures() swallows network errors, so zero matches over a 7-day window means the odds feed failed:
+    # raise, so this empty result is not cached for 30 minutes
+    if not out["matches_considered"]:
+        raise RuntimeError("no upcoming odds")
+    return out
+
+
+def load_slips(slot):
     try:
-        lin = {k: LinearExport(bundle[k]) for k in ("league", "europe")}
-        return slips_for(fixtures(state, lin))
+        return _build_slips(slot, os.path.getmtime("model_bundle.joblib"))
     except Exception:
         return None
 
@@ -406,7 +416,9 @@ with tab_match:
                                              squad(home_team), squad(away_team)))
 
 def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None):
-    pr = predict(h, a, kind, neutral)
+    clean = {k: float(v) for k, v in (odds or {}).items() if v is not None and pd.notna(v) and float(v) > 1}
+    pr = predict(h, a, kind, neutral, odds=clean if all(k in clean for k in ("H", "D", "A")) else None)
+    th = STRONG_WITH_ODDS.get(kind, STRONG[kind]) if pr["with_odds"] else STRONG[kind]
     best = max(("H", "D", "A"), key=lambda k: pr[k])
     o = (odds or {}).get(best)
     o = o if o is not None and pd.notna(o) else np.nan
@@ -414,7 +426,7 @@ def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None):
         "Date": date_.strftime("%a %d %b"), "Competition": f"{COMP_ICON.get(comp, '⚽')} {comp}", "Match": f"{h} vs {a}",
         "Pick": {"H": "Home", "D": "Draw", "A": "Away"}[best], "Prob": pr[best],
         "Odds": o, "Edge": pr[best] * o - 1 if pd.notna(o) else np.nan,
-        "Strong": "✅" if pr[best] >= STRONG[kind] else "",
+        "Strong": "✅" if pr[best] >= th else "",
         "H/D/A": f"{pr['H']:.0%} / {pr['D']:.0%} / {pr['A']:.0%}",
         "Over 2.5": pr["goals"]["over_2.5"], "BTTS": pr["goals"]["btts"],
     }

@@ -123,8 +123,9 @@ function runPrediction() {
     return;
   }
   const neutral = $("#neutralBox").checked;
-  const odds = { H: +$("#oddsH").value, D: +$("#oddsD").value, A: +$("#oddsA").value };
+  const odds = { H: +$("#oddsH").value, D: +$("#oddsD").value, A: +$("#oddsA").value, O: +$("#oddsO").value };
   const ctx = { comp, i, j, neutral, home: comp.teams[i], away: comp.teams[j], lineup: null, lineupNote: "", odds };
+  S.currentCtx = ctx;
   render(ctx, predictPair(comp, i, j, neutral, null, odds));
   checkLineups(ctx);
 }
@@ -134,7 +135,7 @@ function render(ctx, p) {
   const L = label(p, comp.kind);
   const names = { H: `${home} win`, D: "Draw", A: `${away} win` };
   const dc = { H: ["1X", p.H + p.D], A: ["X2", p.A + p.D] }[L.best];
-  const odds = { H: +$("#oddsH").value, D: +$("#oddsD").value, A: +$("#oddsA").value, O: +$("#oddsO").value };
+  const odds = ctx.odds || {};
   const hi = comp.info[home], ai = comp.info[away];
   ctx.p = p;
 
@@ -277,7 +278,7 @@ async function checkLineups(ctx) {
   } catch {
     data = { status: "error" };
   }
-  if (!body()) return;
+  if (!body() || S.currentCtx !== ctx) return;   // a newer prediction was started meanwhile
   if (data.status === "confirmed") {
     const P = S.meta.lineup_params;
     const mh = lineupMetrics(ctx.comp.info[ctx.home].luh, data.home_xi.map((x) => x[0]), P);

@@ -145,11 +145,13 @@ def candidate_legs(row):
 def best_slip(rows, target, style):
     """Exact search: max sum(log p) with sum(log odds) in [log target, log(target*OVERSHOOT)]."""
     lo, hi = math.log(target), math.log(target * OVERSHOOT)
-    cap = int(hi / STEP)
     fams = sorted(style["families"])
     bit = {f: 1 << i for i, f in enumerate(fams)}
     full = (1 << len(fams)) - 1
-    states = {(0, 0): (0.0, 0, (), 0.0)}     # (bucket, family mask) -> (score, n_legs, choices, exact log-odds)
+    # key (bucket of exact log-odds, family mask, target reached?) -> (score, n_legs, choices, exact log-odds).
+    # "Target reached" is part of the key so a valid slip is never replaced by a higher-chance one that
+    # falls just short of the target (adding legs only increases the odds, so "reached" never flips back).
+    states = {(0, 0, False): (0.0, 0, (), 0.0)}
     floor = TARGET_MIN_PROB.get(target, MIN_PROB)
     for mi, row in enumerate(rows):
         legs = [(li, l) for li, l in enumerate(row["_legs"])
@@ -157,21 +159,21 @@ def best_slip(rows, target, style):
         if not legs:
             continue
         new = dict(states)
-        for (b, mask), (sc, n, ch, lo_sum) in states.items():
+        for (b, mask, _), (sc, n, ch, lo_sum) in states.items():
             if n >= MAX_LEGS:
                 continue
             for li, leg in legs:
-                nb = b + int(round(math.log(leg["odds"]) / STEP))
-                if nb > cap:
+                total = lo_sum + math.log(leg["odds"])
+                if total > hi:
                     continue
-                key = (nb, mask | bit[leg["family"]] if style["mix"] else 0)
-                cand = (sc + math.log(leg["prob"]), n + 1, ch + ((mi, li),), lo_sum + math.log(leg["odds"]))
+                key = (int(total / STEP), mask | bit[leg["family"]] if style["mix"] else 0, total >= lo - 1e-9)
+                cand = (sc + math.log(leg["prob"]), n + 1, ch + ((mi, li),), total)
                 if key not in new or cand[0] > new[key][0]:
                     new[key] = cand
         states = new
     best = None
-    for (b, mask), st in states.items():
-        if st[1] and lo - 1e-9 <= st[3] <= hi and (not style["mix"] or mask == full) and \
+    for (b, mask, reached), st in states.items():
+        if st[1] and reached and (not style["mix"] or mask == full) and \
                 (best is None or st[0] > best[0]):
             best = st
     if best is None:

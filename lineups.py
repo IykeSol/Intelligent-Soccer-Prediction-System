@@ -130,6 +130,8 @@ def _fetch_summary(slug, event_id):
 def download_lineups(name_map, workers=8):
     os.makedirs(CACHE_DIR, exist_ok=True)
     done = set()
+    if os.path.exists(OUTPUT):   # the committed CSV counts as done (no full re-download on a fresh machine)
+        done |= set(pd.read_csv(OUTPUT, usecols=["event_id"], dtype=str)["event_id"])
     if os.path.exists(RAW_FILE):
         with open(RAW_FILE, encoding="utf-8") as f:
             for line in f:
@@ -172,6 +174,9 @@ def download_lineups(name_map, workers=8):
 
 def build_lineups_csv(name_map):
     rows = []
+    old = pd.read_csv(OUTPUT, dtype={"event_id": str, "player_id": str}) if os.path.exists(OUTPUT) else None
+    if not os.path.exists(RAW_FILE):
+        return old
     with open(RAW_FILE, encoding="utf-8") as f:
         for line in f:
             rec = json.loads(line)
@@ -184,7 +189,10 @@ def build_lineups_csv(name_map):
                 for pid, pname, pos in xi:
                     rows.append({"date": rec["date"], "comp": rec["comp"], "event_id": rec["id"], "team": team,
                                  "player_id": pid, "player": pname, "pos": pos})
-    df = pd.DataFrame(rows).drop_duplicates(["event_id", "team", "player_id"])
+    df = pd.DataFrame(rows, columns=["date", "comp", "event_id", "team", "player_id", "player", "pos"])
+    if old is not None:   # keep matches that are only in the committed CSV (raw cache missing on a fresh machine)
+        df = pd.concat([old[~old["event_id"].isin(set(df["event_id"]))], df], ignore_index=True)
+    df = df.drop_duplicates(["event_id", "team", "player_id"]).sort_values(["date", "event_id"], kind="stable")
     df.to_csv(OUTPUT, index=False)
     print(f"✅ {df['event_id'].nunique()} matches with starting line-ups saved to {OUTPUT}")
     return df
@@ -221,6 +229,9 @@ def live_lineup(home, away, competition, name_map, days=4):
             h = name_map.get(str(teams["home"]["id"]), teams["home"]["displayName"])
             a = name_map.get(str(teams["away"]["id"]), teams["away"]["displayName"])
             if (h, a) != (home, away):
+                continue
+            state = ((e.get("status") or e["competitions"][0].get("status") or {}).get("type") or {}).get("state")
+            if state == "post":   # already played (e.g. yesterday): not the upcoming match
                 continue
             try:
                 xi = _starters(_fetch_summary(slug, e["id"]))

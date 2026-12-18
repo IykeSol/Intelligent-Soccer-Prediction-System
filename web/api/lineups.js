@@ -31,6 +31,8 @@ export default async function handler(req, res) {
       for (const e of sb.events || []) {
         const t = Object.fromEntries(e.competitions[0].competitors.map((c) => [c.homeAway, String(c.team.id)]));
         if (t.home !== home || t.away !== away) continue;
+        const state = (e.status || e.competitions[0].status)?.type?.state;
+        if (state === "post") continue;   // already played (e.g. yesterday): not the upcoming match
         const sum = await fetch(`${ESPN}/${slug}/summary?event=${e.id}`).then((r) => r.json());
         const xi = starters(sum);
         const hx = xi[home], ax = xi[away];
