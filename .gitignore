@@ -7,3 +7,4 @@ venv/
 .env
 data_cache/
 debug_*.html
+.claude/
