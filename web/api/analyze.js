@@ -39,6 +39,7 @@ MATCH: ${clip(b.home)} (home) vs ${clip(b.away)} (away) — ${clip(b.competition
 STATISTICAL MODEL (trained on 36k+ matches across 22 competitions, roughly as accurate as bookmakers):
   Home win ${pct(b.H)}, Draw ${pct(b.D)}, Away win ${pct(b.A)}
   Expected goals ${Number(b.lamH).toFixed(2)} - ${Number(b.lamA).toFixed(2)}; Over 2.5: ${pct(b.over25)}; BTTS: ${pct(b.btts)}
+  ${clip(b.oddsNote)}
 
 ${clip(b.home)} current regular starters (from their latest line-ups): ${clip(b.homeSquad) || "unknown"}
 ${clip(b.away)} current regular starters (from their latest line-ups): ${clip(b.awaySquad) || "unknown"}

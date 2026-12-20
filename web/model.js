@@ -100,7 +100,8 @@ export function marketLogits(z, odds, mk) {
 
 // raw = [logit_A, logit_D, logit_H, log_home_goals, log_away_goals] from export_web.py
 export function predict(raw, opts = {}) {
-  let z = raw.slice(0, 3), lh = raw[3], la = raw[4];
+  // opts.rates: log expected goals fitted to the odds-based probabilities (upcoming fixtures), instead of the model's own
+  let z = raw.slice(0, 3), [lh, la] = opts.rates || [raw[3], raw[4]];
   if (opts.lineupFeatures && opts.weights) {
     const w = opts.weights, x = w.features.map((f) => opts.lineupFeatures[f]);
     const dot = (row) => row.reduce((s, c, k) => s + c * x[k], 0);

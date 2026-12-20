@@ -69,21 +69,6 @@ def get_lineups(home, away, competition):
     return live_lineup(home, away, competition, load_name_map())
 
 
-@st.cache_data(ttl=3 * 3600)
-def load_fixtures():
-    """Upcoming matches with bookmaker odds (football-data.co.uk publishes them a few days ahead)."""
-    try:
-        r = requests.get("https://football-data.co.uk/fixtures.csv", timeout=20, headers={"User-Agent": "Mozilla/5.0"})
-        r.raise_for_status()
-        fx = pd.read_csv(io.StringIO(r.content.decode("utf-8-sig", errors="replace")))
-        fx = fx[fx["Div"].isin(LEAGUE_CODES)].copy()
-        fx["league"] = fx["Div"].map(LEAGUE_CODES)
-        fx["date"] = pd.to_datetime(fx["Date"], dayfirst=True)
-        return fx
-    except Exception:
-        return pd.DataFrame()
-
-
 bundle = load_bundle(os.path.getmtime("model_bundle.joblib")) if os.path.exists("model_bundle.joblib") else None
 if bundle is None or not os.path.exists("matches.csv"):
     st.error("System not ready. Run `python update_data.py` then `python train_model.py`.")
@@ -106,13 +91,6 @@ def squad(team):
 STRONG = {"league": strong_threshold(report["league"]), "europe": strong_threshold(report["europe"])}
 STRONG_WITH_ODDS = {k: strong_threshold(report[k]["market"]) for k in ("league", "europe")
                     if report[k].get("market", {}).get("kept")}
-
-
-@st.cache_data(ttl=3600)
-def load_upcoming_europe(mtime):
-    if not os.path.exists("upcoming_europe.csv"):
-        return pd.DataFrame()
-    return pd.read_csv("upcoming_europe.csv", parse_dates=["date"])
 
 
 @st.cache_data(ttl=1800, show_spinner="Building slips from upcoming odds...")
@@ -141,8 +119,24 @@ def load_slips(slot):
         return None
 
 
-def predict(home, away, kind="league", neutral=False, home_xi=None, away_xi=None, odds=None):
-    """odds: optional {"H", "D", "A"} bookmaker odds; when given, the tested 'model + odds' layer is used."""
+@st.cache_data
+def _site_fixtures(mtime):
+    with open("web/data/fixtures.json", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def site_fixtures():
+    """Upcoming matches exactly as the website shows them (same odds), soonest first."""
+    if not os.path.exists("web/data/fixtures.json"):
+        return []
+    now = pd.Timestamp.now(tz="UTC")
+    return [f for f in _site_fixtures(os.path.getmtime("web/data/fixtures.json"))
+            if (pd.Timestamp(f["kickoff"]) > now - pd.Timedelta(hours=3) if f.get("kickoff") else f["date"] >= now.strftime("%Y-%m-%d"))]
+
+
+def predict(home, away, kind="league", neutral=False, home_xi=None, away_xi=None, odds=None, rates=None):
+    """odds: optional {"H", "D", "A"} bookmaker odds; when given, the tested 'model + odds' layer is used.
+    rates: log expected goals that agree with those odds (from the website export)."""
     models = bundle[kind]
     X = state.features(home, away, neutral, home_xi, away_xi)
     X = X.reindex(columns=models["features"], fill_value=0.0)
@@ -151,6 +145,10 @@ def predict(home, away, kind="league", neutral=False, home_xi=None, away_xi=None
     p = dict(zip(["A", "D", "H"], mk)) if mk is not None else dict(zip(model.classes_, model.predict_proba(X)[0]))
     lam_h = float(models["home_goals"].predict(X)[0])
     lam_a = float(models["away_goals"].predict(X)[0])
+    if rates:    # keep the line-up effect, replace the base level
+        X0 = state.features(home, away, neutral).reindex(columns=models["features"], fill_value=0.0)
+        lam_h *= float(np.exp(rates[0]) / models["home_goals"].predict(X0)[0])
+        lam_a *= float(np.exp(rates[1]) / models["away_goals"].predict(X0)[0])
     m = score_matrix(lam_h, lam_a)
     goals = markets_from_matrix(m)
     top_scores = sorted(((m[i, j], f"{i}-{j}") for i in range(6) for j in range(6)), reverse=True)[:5]
@@ -316,9 +314,13 @@ with tab_match:
         if league in LINEUP_COMPS:
             with st.spinner("Checking ESPN for confirmed line-ups..."):
                 lu_status, home_xi, away_xi, kickoff = get_lineups(home_team, away_team, league)
-        pr = predict(home_team, away_team, kind, neutral, home_xi if lu_status == "confirmed" else None,
-                     away_xi if lu_status == "confirmed" else None,
-                     odds={"H": odds_h, "D": odds_d, "A": odds_a} if min(odds_h, odds_d, odds_a) > 1 else None)
+        # Use the odds already known for an upcoming match, so this tab agrees with the fixtures list
+        known = None if neutral else next((f for f in site_fixtures() if f["with_odds"] and f["comp"] == league
+                                           and (f["home"], f["away"]) == (home_team, away_team)), None)
+        use = ({"H": odds_h, "D": odds_d, "A": odds_a} if min(odds_h, odds_d, odds_a) > 1
+               else {k: known["odds"][k] for k in "HDA"} if known else None)
+        xis = (home_xi, away_xi) if lu_status == "confirmed" else (None, None)
+        pr = predict(home_team, away_team, kind, neutral, *xis, odds=use, rates=(known or {}).get("rates"))
         best = max(("H", "D", "A"), key=lambda k: pr[k])
         conf = pr[best]
         names = {"H": f"{home_team} win", "D": "Draw", "A": f"{away_team} win"}
@@ -337,8 +339,19 @@ with tab_match:
             <div style="opacity:.9;margin-top:4px">{safer}</div>
             <div style="opacity:.75;margin-top:4px;font-size:.85rem">Strong pick = {th:.0%}+ for
             {'European' if kind == 'europe' else 'league'} games (right 70%+ of the time in testing)
-            {' · your odds included' if pr['with_odds'] else ''}</div>
+            {' · bookmaker odds included' if pr['with_odds'] else ''}</div>
         </div>""", unsafe_allow_html=True)
+
+        if pr["with_odds"]:
+            alone = predict(home_team, away_team, kind, neutral, *xis)
+            fav = max(("H", "D", "A"), key=lambda k: alone[k])
+            st.caption(f"📈 Includes bookmaker odds ({use['H']:.2f} / {use['D']:.2f} / {use['A']:.2f}).")
+            if fav != best:
+                st.warning(f"⚠️ **The model and the bookmaker disagree here.** Without odds, the model leans {names[fav]} "
+                           f"({alone[fav]:.0%}). In testing, the pick shown above was right only about 40% of the time in "
+                           "games like this, so it's a good one to skip.")
+        else:
+            st.caption("No bookmaker odds for this match yet, so this is the model alone. It can change once odds are out.")
 
         # --- Line-ups / team news ---
         lineup_note = ""
@@ -441,9 +454,9 @@ with tab_match:
                 st.markdown(gemini_analysis(home_team, away_team, pr, h_log, a_log, h2h_log, league, lineup_note,
                                              squad(home_team), squad(away_team)))
 
-def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None):
+def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None, rates=None):
     clean = {k: float(v) for k, v in (odds or {}).items() if v is not None and pd.notna(v) and float(v) > 1}
-    pr = predict(h, a, kind, neutral, odds=clean if all(k in clean for k in ("H", "D", "A")) else None)
+    pr = predict(h, a, kind, neutral, odds=clean if all(k in clean for k in ("H", "D", "A")) else None, rates=rates)
     th = STRONG_WITH_ODDS.get(kind, STRONG[kind]) if pr["with_odds"] else STRONG[kind]
     best = max(("H", "D", "A"), key=lambda k: pr[k])
     o = (odds or {}).get(best)
@@ -459,23 +472,10 @@ def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None):
 
 
 with tab_fixtures:
-    rows, skipped = [], 0
-    eu = load_upcoming_europe(os.path.getmtime("upcoming_europe.csv") if os.path.exists("upcoming_europe.csv") else 0)
-    for _, f in eu.iterrows():
-        if f["home_team"] in state.form.index and f["away_team"] in state.form.index:
-            rows.append(fixture_row(f["date"], f["league"], f["home_team"], f["away_team"], "europe",
-                                    bool(f.get("neutral", False))))
-        else:
-            skipped += 1
-    fx = load_fixtures()
-    for _, f in fx.iterrows():
-        h, a = f["HomeTeam"], f["AwayTeam"]
-        if h in state.form.index and a in state.form.index:
-            rows.append(fixture_row(f["date"], f["league"], h, a, "league",
-                                    odds={"H": f.get("AvgH"), "D": f.get("AvgD"), "A": f.get("AvgA")}))
+    rows = [fixture_row(pd.Timestamp(f["date"]), f["comp"], f["home"], f["away"], f["kind"], f["neutral"], f["odds"], f.get("rates"))
+            for f in site_fixtures() if f["home"] in state.form.index and f["away"] in state.form.index]
     if not rows:
-        st.info("No fixtures published yet. football-data.co.uk usually posts the weekend's league games "
-                "(with odds) by Friday morning, and European fixtures appear after you run update_data.py.")
+        st.info("No upcoming fixtures right now. The list is refreshed every night.")
     else:
         table = pd.DataFrame(rows)
         only_strong = st.toggle("Strong picks only", value=False)
@@ -489,9 +489,8 @@ with tab_fixtures:
             "Over 2.5": st.column_config.NumberColumn(format="percent"),
             "BTTS": st.column_config.NumberColumn(format="percent"),
         })
-        st.caption(f"League odds are the market average from football-data.co.uk (no free odds for European games). "
-                   f"✅ = strong pick ({STRONG['league']:.0%}+ league, {STRONG['europe']:.0%}+ Europe)."
-                   + (f" {skipped} European games skipped (club has no match history yet)." if skipped else ""))
+        st.caption("Same matches and odds as the website (ESPN/DraftKings and football-data.co.uk). "
+                   f"✅ = strong pick ({STRONG['league']:.0%}+ league, {STRONG['europe']:.0%}+ Europe).")
 
 with tab_slips:
     slips_data = load_slips(int(pd.Timestamp.now().timestamp() // 1800))

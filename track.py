@@ -45,7 +45,7 @@ def lagos_day(ts):
 
 
 def entry(f, at):
-    p, (lh, la) = f["probs"], np.exp(f["raw"][3:5])
+    p, (lh, la) = f["probs"], np.exp(f.get("rates") or f["raw"][3:5])
     g = markets_from_matrix(score_matrix(lh, la))
     home, away = (RENAMED.get(f[k], f[k]) for k in ("home", "away"))
     x = final_pick(home, away, p["H"], p["D"], p["A"], lh, la, g["over_2.5"], g["btts"])

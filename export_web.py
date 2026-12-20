@@ -324,7 +324,8 @@ def fixtures(state, lin):
         row = {**f, "kind": kind, "raw": [r6(v) for v in (*z[0], lh[0], la[0])], "with_odds": mk is not None,
                "probs": probs}
         if mk is not None:   # every market with odds, from a score grid fitted to the calibrated numbers
-            row["leg_probs"], _ = leg_probabilities(probs, float(np.exp(lh[0])), float(np.exp(la[0])), f["odds"])
+            row["leg_probs"], rates = leg_probabilities(probs, float(np.exp(lh[0])), float(np.exp(la[0])), f["odds"])
+            row["rates"] = [r6(np.log(v)) for v in rates]   # log expected goals that agree with the odds-based numbers
         out.append(row)
     return sorted(out, key=lambda r: (r["date"], r.get("kickoff") or ""))
 

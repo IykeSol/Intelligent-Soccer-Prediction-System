@@ -106,15 +106,24 @@ async function setComp(slug) {
   $("#result").classList.add("hidden");
 }
 
-function predictPair(comp, i, j, neutral, lineup, odds) {
+// The upcoming match between these teams (with the odds the Fixtures tab uses), so every tab gives the same answer.
+function knownFixture(comp, home, away) {
+  const now = Date.now();
+  return (S.fixtures || []).find((f) => f.home === home && f.away === away && f.comp === comp && f.with_odds
+    && (f.kickoff ? Date.parse(f.kickoff) > now - 3 * 36e5 : Date.parse(f.date) > now - 864e5));
+}
+const favourite = (p) => ["H", "D", "A"].reduce((a, b) => (p[b] > p[a] ? b : a));
+
+function predictPair(comp, i, j, neutral, lineup, odds, rates) {
   const raw = (neutral && comp.neutral_grid ? comp.neutral_grid : comp.grid)[i][j];
   const opts = { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho };
   if (lineup) Object.assign(opts, { lineupFeatures: lineup, weights: S.meta.lineup_model[comp.kind] });
   if (odds && S.meta.market_model?.[comp.kind]) Object.assign(opts, { market: S.meta.market_model[comp.kind], odds });
+  if (rates) opts.rates = rates;
   return predict(raw, opts);
 }
 
-function runPrediction() {
+async function runPrediction() {
   const comp = S.comp;
   const i = +$("#homeSelect").value, j = +$("#awaySelect").value;
   if (i === j) {
@@ -123,10 +132,18 @@ function runPrediction() {
     return;
   }
   const neutral = $("#neutralBox").checked;
-  const odds = { H: +$("#oddsH").value, D: +$("#oddsD").value, A: +$("#oddsA").value, O: +$("#oddsO").value };
-  const ctx = { comp, i, j, neutral, home: comp.teams[i], away: comp.teams[j], lineup: null, lineupNote: "", odds };
+  const ctx = { comp, i, j, neutral, home: comp.teams[i], away: comp.teams[j], lineup: null, lineupNote: "" };
   S.currentCtx = ctx;
-  render(ctx, predictPair(comp, i, j, neutral, null, odds));
+  await S.fixturesReady;                      // upcoming odds
+  if (S.currentCtx !== ctx) return;
+  const typed = { H: +$("#oddsH").value, D: +$("#oddsD").value, A: +$("#oddsA").value, O: +$("#oddsO").value };
+  const own = typed.H > 1 && typed.D > 1 && typed.A > 1;
+  const fx = ctx.fx = neutral ? undefined : knownFixture(comp.name, ctx.home, ctx.away);
+  ctx.reverse = fx ? undefined : knownFixture(comp.name, ctx.away, ctx.home);
+  ctx.odds = own || !fx ? typed : { H: fx.odds.H, D: fx.odds.D, A: fx.odds.A, O: typed.O > 1 ? typed.O : fx.odds.O25 };
+  ctx.oddsFrom = own ? "yours" : fx ? "site" : null;
+  ctx.rates = fx?.rates;
+  render(ctx, predictPair(comp, i, j, neutral, null, ctx.odds, ctx.rates));
   checkLineups(ctx);
 }
 
@@ -138,6 +155,14 @@ function render(ctx, p) {
   const odds = ctx.odds || {};
   const hi = comp.info[home], ai = comp.info[away];
   ctx.p = p;
+  const alone = p.withOdds ? predictPair(comp, ctx.i, ctx.j, ctx.neutral, ctx.lineup) : null;
+  const clash = alone && favourite(alone) !== L.best;
+  const day = (f) => new Date(f.kickoff || f.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const oddsLine = p.withOdds
+    ? `<div class="note" style="margin-top:10px">📈 Includes ${ctx.oddsFrom === "yours" ? "your odds" : `bookmaker odds for ${esc(day(ctx.fx))}`} (${ctx.odds.H.toFixed(2)} / ${ctx.odds.D.toFixed(2)} / ${ctx.odds.A.toFixed(2)})${ctx.oddsFrom === "yours" ? "" : ", the same numbers as the Fixtures tab"}.</div>`
+    : `<div class="note" style="margin-top:10px">No bookmaker odds for this match yet, so this is the model alone. It can change once odds are out.</div>`;
+  const clashLine = clash ? `<div class="warn">⚠️ <b>The model and the bookmaker disagree here.</b> Without odds, the model leans ${esc(names[favourite(alone)])} (${pct(alone[favourite(alone)])}). In testing, the pick shown above was right only about 40% of the time in games like this, so it's a good one to skip.</div>` : "";
+  const reverseLine = ctx.reverse ? `<div class="warn">↔️ The upcoming game is <b>${esc(away)} v ${esc(home)}</b> (${esc(day(ctx.reverse))}), with ${esc(away)} at home. You've picked it the other way round, which changes the prediction. Tap ⇄ to swap.</div>` : "";
 
   $("#result").classList.remove("hidden");
   $("#result").innerHTML = `
@@ -147,10 +172,11 @@ function render(ctx, p) {
         <span class="badge">${L.strong ? "★ " : ""}${L.text}</span>
         <h2>${esc(names[L.best])}</h2>
         <div class="sub">Fair odds <b>${(1 / L.conf).toFixed(2)}</b>${dc ? ` · Safer: double chance <b>${dc[0]}</b> (${pct(dc[1])})` : ""}</div>
-        <div class="sub" style="margin-top:6px;font-size:12px">Strong pick = ${pct(S.meta.strong[comp.kind])}+ for ${comp.kind === "europe" ? "European" : "league"} games (right 70%+ of the time in testing)${ctx.lineup ? " · <b>line-ups included</b>" : ""}${p.withOdds ? " · <b>your odds included</b>" : ""}</div>
+        <div class="sub" style="margin-top:6px;font-size:12px">Strong pick = ${pct(S.meta.strong[comp.kind])}+ for ${comp.kind === "europe" ? "European" : "league"} games (right 70%+ of the time in testing)${ctx.lineup ? " · <b>line-ups included</b>" : ""}</div>
       </div>
       ${ring(L.conf, L.strong)}
     </div>
+    ${reverseLine}${clashLine}${oddsLine}
 
     <div class="card" style="margin-top:14px">
       <h3>Result probabilities</h3>
@@ -292,7 +318,7 @@ async function checkLineups(ctx) {
     const nm = (t, id) => ctx.comp.info[t].pn[id] || id;
     ctx.lineupNote = [[ctx.home, mh], [ctx.away, ma]].filter(([, r]) => r)
       .map(([t, r]) => `${t}: XI strength ${pct(r.strength)}, missing regulars: ${r.missing.map((id) => nm(t, id)).join(", ") || "none"}`).join("; ");
-    if (ctx.lineup) render(ctx, predictPair(ctx.comp, ctx.i, ctx.j, ctx.neutral, ctx.lineup, ctx.odds));
+    if (ctx.lineup) render(ctx, predictPair(ctx.comp, ctx.i, ctx.j, ctx.neutral, ctx.lineup, ctx.odds, ctx.rates));
     const side = (t, xi, r) => `<div><b>${esc(t)}</b>
       ${r ? `<div><span class="strength">${pct(r.strength)}</span> <span class="note">usual-XI strength · ${r.missing.length ? `${r.missing.length} regular(s) missing` : "full strength"}</span></div>` : ""}
       ${ctx.importance?.[t] != null ? `<div class="note">⚽ Attacking output in this XI: <b class="${ctx.importance[t] < -0.05 ? "neg-t" : ""}">${ctx.importance[t] >= 0 ? "+" : ""}${(ctx.importance[t] * 100).toFixed(0)}%</b> vs usual (goals, assists, shots of the players starting)</div>` : ""}
@@ -349,7 +375,7 @@ async function runAI(ctx) {
       body: JSON.stringify({ home: ctx.home, away: ctx.away, competition: ctx.comp.name, H: p.H, D: p.D, A: p.A,
         lamH: p.lamH, lamA: p.lamA, over25: p.goals["over_2.5"], btts: p.goals.btts,
         homeLog: logText(ctx.comp.info[ctx.home].recent), awayLog: logText(ctx.comp.info[ctx.away].recent),
-        h2hLog: h2h, final: finalText, lineupNote: ctx.lineupNote, homeSquad: squad(ctx.comp, ctx.home), awaySquad: squad(ctx.comp, ctx.away) }),
+        h2hLog: h2h, final: finalText, oddsNote: p.withOdds ? "The percentages above already include bookmaker odds." : "", lineupNote: ctx.lineupNote, homeSquad: squad(ctx.comp, ctx.home), awaySquad: squad(ctx.comp, ctx.away) }),
     }).then((x) => x.json());
     const src = (r.sources || []).filter((x) => /^https?:\/\//.test(x.uri))
       .map((x) => `<a href="${esc(x.uri)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join(" · ");
@@ -364,7 +390,8 @@ async function runAI(ctx) {
 
 // ---------- FIXTURES ----------
 async function initFixtures() {
-  S.fixtures = await getJSON("/data/fixtures.json");
+  await S.fixturesReady;
+  if (!S.fixtures) throw new Error("no fixtures");
   $("#strongOnly").onchange = renderFixtures;
   renderFixtures();
 }
@@ -374,8 +401,9 @@ function renderFixtures() {
   const all = S.fixtures.filter((f) => f.date >= today).map((f) => {
     const mk = S.meta.market_model?.[f.kind];
     const p = predict(f.raw, { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho,
-      ...(mk && f.odds ? { market: mk, odds: f.odds } : {}) });
-    return { ...f, p, L: label(p, f.kind) };
+      ...(mk && f.odds ? { market: mk, odds: f.odds } : {}), ...(f.rates ? { rates: f.rates } : {}) });
+    const alone = favourite(predict(f.raw));
+    return { ...f, p, L: label(p, f.kind), clash: p.withOdds && alone !== favourite(p) };
   });
   const comps = ["All", ...new Set(all.map((f) => f.comp))];
   if (!comps.includes(S.fxFilter)) S.fxFilter = "All";
@@ -401,7 +429,7 @@ function renderFixtures() {
           <div class="mini-legend"><span>${pct(f.p.H)}</span><span>${pct(f.p.D)}</span><span>${pct(f.p.A)}</span></div>
           <div class="mini-legend"><span>O2.5 ${pct(f.p.goals["over_2.5"])}</span><span>BTTS ${pct(f.p.goals.btts)}</span></div></div>
         <div class="pick"><small>Pick${f.L.strong ? '<span class="tag">STRONG</span>' : ""}</small><b>${esc(name)}</b>
-          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small></div>
+          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small>${f.clash ? `<small class="neg-t">⚠️ model disagrees</small>` : ""}</div>
       </div>`;
     }).join("")}`).join("");
 }
@@ -564,6 +592,7 @@ function initTabs() {
     $("#tab-predict").innerHTML = `<div class="card empty">Couldn't load the data. Check your connection and refresh the page.</div>`;
     return;
   }
+  S.fixturesReady = getJSON("/data/fixtures.json").then((f) => { S.fixtures = f; }, () => {});
   renderAccuracy();
   initSlips();
   initResults();
