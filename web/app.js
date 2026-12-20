@@ -428,8 +428,8 @@ function renderFixtures() {
         <div class="bars"><div class="mini-split">${["H", "D", "A"].map((k) => `<div style="width:${f.p[k] * 100}%;background:${COLORS[k]}"></div>`).join("")}</div>
           <div class="mini-legend"><span>${pct(f.p.H)}</span><span>${pct(f.p.D)}</span><span>${pct(f.p.A)}</span></div>
           <div class="mini-legend"><span>O2.5 ${pct(f.p.goals["over_2.5"])}</span><span>BTTS ${pct(f.p.goals.btts)}</span></div></div>
-        <div class="pick"><small>Pick${f.L.strong ? '<span class="tag">STRONG</span>' : ""}</small><b>${esc(name)}</b>
-          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small>${f.clash ? `<small class="neg-t">⚠️ model disagrees</small>` : ""}</div>
+        <div class="pick fx-pick"><small>Pick${f.L.strong ? '<span class="tag">STRONG</span>' : ""}</small><b>${esc(name)}</b>
+          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small>${f.clash ? `<small class="neg-t clash">⚠️ model disagrees</small>` : ""}</div>
       </div>`;
     }).join("")}`).join("");
 }

@@ -175,7 +175,7 @@ select:focus, input:focus { border-color: var(--home); }
 .chip { background: var(--surface); border: 1px solid var(--border); color: var(--muted); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
 .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
 .fx-day { margin: 18px 2px 8px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.fx { display: grid; grid-template-columns: 1fr 210px 110px; gap: 14px; align-items: center; padding: 14px 16px; }
+.fx { display: grid; grid-template-columns: 1fr 210px 170px; gap: 14px; align-items: center; padding: 14px 16px; }
 .fx + .fx { margin-top: 8px; }
 .fx .comp { color: var(--muted); font-size: 12px; }
 .fx .teams { font-weight: 700; }
@@ -187,7 +187,13 @@ select:focus, input:focus { border-color: var(--home); }
 .mini-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
 .fx.strong { border-color: #4d7417; }
 .fx .tag { display: inline-block; background: var(--lime); color: var(--lime-ink); font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; letter-spacing: .06em; margin-left: 6px; vertical-align: middle; }
-@media (max-width: 640px) { .fx { grid-template-columns: 1fr auto; } .fx .bars { grid-column: 1 / -1; order: 3; } }
+.fx .clash { display: block; }
+/* phones: teams, then the pick on its own line, then the bars (side by side they overlapped) */
+@media (max-width: 640px) {
+  .fx { grid-template-columns: minmax(0, 1fr); gap: 8px; } .fx .bars { order: 3; }
+  .fx .fx-pick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; text-align: left; }
+  .fx .fx-pick b { font-size: 16px; overflow-wrap: anywhere; } .fx .clash { flex-basis: 100%; }
+}
 .empty { text-align: center; color: var(--muted); padding: 40px 16px; }
 
 /* accuracy */
