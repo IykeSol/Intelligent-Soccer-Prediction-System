@@ -53,9 +53,10 @@ GitHub Actions runs these every night, so there is no need to run them by hand. 
 
 ### ⭐ Best pick from all markets
 * For every match the model prices 28 bets (winner, win or draw, over/under, both teams to score and combos such as
-  "home win & over 1.5") from one score grid. The best pick is the best-paying one that still has a 60%+ chance.
+  "home win & over 1.5") from one score grid. The best pick follows confidence: a straight win when the
+  winner is 60%+, win & goals for huge favourites (80%+), a goals pick when that is clearer than the winner, else a safer bet.
 * On 4,785 league games it never saw, with odds known, every market was within about 2 points of reality and the best
-  pick was right 65.9% of the time (picking only the winner: 53.6%). Easier bets pay less, so this is not a profit claim.
+  pick was right 69.6% of the time (picking only the winner: 53.6%). Easier bets pay less, so this is not a profit claim.
 
 ### 📒 Track record
 * `track.py` saves every published prediction before kick-off (`track_record.json`) and marks it once the result

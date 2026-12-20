@@ -158,12 +158,13 @@ async function runPrediction() {
 
 // Best pick from all markets, plus a menu of the other bets for this match
 function betsCard(p, home, away) {
-  const M = betMenu(p), [b, c] = bestBet(M), fav = p.H >= p.A ? "H" : "A", dc = fav === "H" ? "1X" : "X2";
+  const M = betMenu(p), [b, c, why] = bestBet(M), fav = p.H >= p.A ? "H" : "A", dc = fav === "H" ? "1X" : "X2";
   const groups = [["Goals", ["O15", "O25", "O35", "U25", "U35", "GG", "NG"]], ["Win + goals", [`${fav}&O15`, `${fav}&O25`, `${fav}&GG`, `${fav}&U35`]],
     ["Win or draw", ["1X", "X2"]], ["Win or draw + goals", [`${dc}&O15`, `${dc}&O25`, `${dc}&GG`, `${dc}&U35`]]];
   const row = (k) => `<div class="bet ${k === b ? "on" : ""}"><span>${esc(betName(k, home, away))}</span><b>${pct(M[k])}</b><small>${(1 / M[k]).toFixed(2)}</small></div>`;
   return `<div class="card best" style="margin-top:14px"><small class="best-k">BEST PICK (ALL MARKETS)</small><h2>${esc(betName(b, home, away))}</h2>
       <div class="sub"><b>${pct(c)}</b> chance · worth taking at odds of <b>${(1 / c).toFixed(2)}</b> or more</div>
+      <div class="note" style="margin-top:4px">${why}</div>
       <details><summary>See more bets for this match</summary>${groups.map(([t, ks]) => `<div class="bet-h"><span>${t}</span><b>Chance</b><small>Min odds</small></div>${ks.map(row).join("")}`).join("")}
         <div class="note" style="margin-top:8px">If your bookmaker pays less than the min odds, the price is too low for the chance.</div></details></div>`;
 }

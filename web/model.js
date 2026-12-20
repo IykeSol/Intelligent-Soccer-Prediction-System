@@ -152,7 +152,7 @@ export function finalPick(p, home, away) {
 }
 
 // --- Best pick per match from ALL markets (mirrors bet_won / bet_menu / best_bet / bet_name in football_core.py) ---
-export const BEST_FLOOR = 0.6;
+const WIN_SURE = 0.6, GOALS_SURE = 0.6, WIN_HUGE = 0.8, SAFE_FLOOR = 0.65;
 export const BETS = ["H", "D", "A", "1X", "X2", "O15", "O25", "O35", "U25", "U35", "GG", "NG",
   ...["H", "A", "1X", "X2"].flatMap((r) => ["O15", "O25", "U35", "GG"].map((g) => `${r}&${g}`))];
 
@@ -172,9 +172,19 @@ export function betMenu(p) {
   return Object.fromEntries(BETS.map((b) => { const r = b.split("&")[0]; return [b, b in res ? res[b] : r in res ? (grid[b] / grid[r]) * res[r] : grid[b]]; }));
 }
 
-// The best-paying selection (lowest chance) that still has a 60%+ chance
+// [bet, chance, why], led by confidence: 1) huge favourite -> win & goals, 2) sure of the winner -> straight win,
+// 3) no clear winner but sure about goals -> goals / both teams to score, 4) otherwise the best-paying safer pick
 export function bestBet(menu) {
-  return Object.entries(menu).filter(([, p]) => p >= BEST_FLOOR).reduce((x, y) => (y[1] < x[1] ? y : x));
+  const fav = menu.H >= menu.A ? "H" : "A";
+  const pay = (bets) => bets.filter((b) => menu[b] >= SAFE_FLOOR).reduce((x, b) => (x === null || menu[b] < menu[x] ? b : x), null);
+  const top = (bets) => bets.reduce((x, b) => (menu[b] > menu[x] ? b : x));
+  const combo = menu[fav] >= WIN_HUGE ? pay([`${fav}&O15`, `${fav}&O25`]) : null;
+  if (combo) return [combo, menu[combo], "Huge favourite: the win alone pays very little, so goals are added."];
+  if (menu[fav] >= WIN_SURE) return [fav, menu[fav], "The winner looks clear enough for a straight win."];
+  const goals = top(["O25", "U25", "GG", "NG"]);
+  if (menu[goals] >= GOALS_SURE) return [goals, menu[goals], "No clear winner, but the goals picture is clearer."];
+  const safer = [fav === "H" ? "1X" : "X2", "O15", "U35"], b = pay(safer) ?? top(safer);
+  return [b, menu[b], "Nothing stands out here, so this is a safer pick."];
 }
 
 export function betName(bet, home, away) {

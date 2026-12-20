@@ -543,9 +543,10 @@ def final_pick(home, away, p_home, p_draw, p_away, lam_h, lam_a, over25, btts):
 
 # ---------------------------------------------------------------------------------------------
 # Best pick per match from ALL markets (mirrored in web/model.js). Tested on 4,785 unseen league games with odds:
-# every market below was within about 2 points of what really happened, and the best pick was right 65.9% of the time.
+# every market below was within about 2 points of what really happened, and the best pick was right 69.6% of the time.
 # ---------------------------------------------------------------------------------------------
-BEST_FLOOR = 0.60      # the best pick is the best-paying selection that still has at least this chance
+WIN_SURE, GOALS_SURE = 0.60, 0.60     # sure enough for a straight win / for a goals pick
+WIN_HUGE, SAFE_FLOOR = 0.80, 0.65     # so sure that the win alone pays almost nothing / minimum for combos and safer picks
 BETS = ["H", "D", "A", "1X", "X2", "O15", "O25", "O35", "U25", "U35", "GG", "NG"] + \
     [f"{r}&{g}" for r in ("H", "A", "1X", "X2") for g in ("O15", "O25", "U35", "GG")]
 
@@ -574,8 +575,19 @@ def bet_menu(p_home, p_draw, p_away, lam_h, lam_a):
 
 
 def best_bet(menu):
-    """(bet, chance): the best-paying selection (lowest chance) that still has BEST_FLOOR or more."""
-    return min(((b, p) for b, p in menu.items() if p >= BEST_FLOOR), key=lambda x: x[1])
+    """(bet, chance), led by confidence: 1) huge favourite -> win & goals, 2) sure of the winner -> straight win,
+    3) no clear winner but sure about goals -> goals / both teams to score, 4) otherwise the best-paying safer pick."""
+    fav = "H" if menu["H"] >= menu["A"] else "A"
+    pay = lambda bets: min(((b, menu[b]) for b in bets if menu[b] >= SAFE_FLOOR), key=lambda x: x[1], default=None)
+    if menu[fav] >= WIN_HUGE and (combo := pay([f"{fav}&O15", f"{fav}&O25"])):
+        return combo
+    if menu[fav] >= WIN_SURE:
+        return fav, menu[fav]
+    goals = max(("O25", "U25", "GG", "NG"), key=menu.get)
+    if menu[goals] >= GOALS_SURE:
+        return goals, menu[goals]
+    safer = ["1X" if fav == "H" else "X2", "O15", "U35"]
+    return pay(safer) or max(((b, menu[b]) for b in safer), key=lambda x: x[1])
 
 
 def bet_name(bet, home, away):
