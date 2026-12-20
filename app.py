@@ -180,8 +180,9 @@ def gemini_analysis(home, away, pr, h_log, a_log, h2h_log, competition, lineup_n
     f = final_pick(home, away, pr["H"], pr["D"], pr["A"], pr["xg_h"], pr["xg_a"], pr["goals"]["over_2.5"], pr["goals"]["btts"])
     card = (f"#### 🎯 Final prediction: {f['result']} ({f['result_prob']:.0%})\n\n"
             f"| Score | Goals | Both teams score | Safest pick | Confidence |\n|---|---|---|---|---|\n"
-            f"| **{f['score']}** | {f['goals']} ({f['goals_prob']:.0%}) | {f['btts']} ({f['btts_prob']:.0%}) "
-            f"| {f['safe']} ({f['safe_prob']:.0%}) | {f['strength']} |\n\n")
+            f"| **{f['score']}** ({f['score_prob']:.0%}) | {f['goals']} ({f['goals_prob']:.0%}) | {f['btts']} ({f['btts_prob']:.0%}) "
+            f"| {f['safe']} ({f['safe_prob']:.0%}) | {f['strength']} |\n\n"
+            f"Also likely: {', '.join(f'**{s}** {p:.0%}' for s, p in f['others'])}. Exact scores are hard: about 1 in 9 is right.\n\n")
     final_text = (f"Result: {f['result']} ({f['result_prob']:.0%}). Score: {home} {f['score']} {away}. {f['goals']} "
                   f"({f['goals_prob']:.0%}). Both teams to score: {f['btts']} ({f['btts_prob']:.0%}). "
                   f"Safest pick: {f['safe']} ({f['safe_prob']:.0%}). Confidence: {f['strength']}.")
@@ -298,12 +299,12 @@ with tab_match:
                    "using every European result since 2016. Clubs from leagues we don't track are rated on "
                    "their European games only.")
 
-    with st.expander("Optional: your bookmaker's odds (to check for value)"):
+    with st.expander("Optional: your bookmaker's odds (to check for value)"):     # keyed by match, so they clear when it changes
         o1, o2, o3, o4 = st.columns(4)
-        odds_h = o1.number_input("Home", min_value=0.0, step=0.05, value=0.0)
-        odds_d = o2.number_input("Draw", min_value=0.0, step=0.05, value=0.0)
-        odds_a = o3.number_input("Away", min_value=0.0, step=0.05, value=0.0)
-        odds_o = o4.number_input("Over 2.5", min_value=0.0, step=0.05, value=0.0)
+        odds_h = o1.number_input("Home", min_value=0.0, step=0.05, value=0.0, key=f"odds_h|{league}|{home_team}|{away_team}")
+        odds_d = o2.number_input("Draw", min_value=0.0, step=0.05, value=0.0, key=f"odds_d|{league}|{home_team}|{away_team}")
+        odds_a = o3.number_input("Away", min_value=0.0, step=0.05, value=0.0, key=f"odds_a|{league}|{home_team}|{away_team}")
+        odds_o = o4.number_input("Over 2.5", min_value=0.0, step=0.05, value=0.0, key=f"odds_o|{league}|{home_team}|{away_team}")
 
     if st.button("🚀 Generate Prediction", type="primary", width="stretch"):
         if home_team == away_team:
@@ -350,7 +351,7 @@ with tab_match:
                 k = max(("H", "D", "A"), key=lambda c: q[c])
                 fp = final_pick(home_team, away_team, q["H"], q["D"], q["A"], q["xg_h"], q["xg_a"], q["goals"]["over_2.5"], q["goals"]["btts"])
                 col.metric(title, names[k], f"{q[k]:.0%}", delta_color="off")
-                col.caption(f"H/D/A {q['H']:.0%} / {q['D']:.0%} / {q['A']:.0%} · score {fp['score']} · {fp['goals']} {fp['goals_prob']:.0%} "
+                col.caption(f"H/D/A {q['H']:.0%} / {q['D']:.0%} / {q['A']:.0%} · score {fp['score']} ({fp['score_prob']:.0%}) · {fp['goals']} {fp['goals_prob']:.0%} "
                             f"· safest: {fp['safe']} {fp['safe_prob']:.0%}")
             if fav != best:
                 st.warning("⚠️ **They disagree.** In testing on games like this, model + odds was right about 40% of the time and "

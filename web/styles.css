@@ -384,3 +384,4 @@ body { overflow-x: clip; }
 .view > b { display: block; font-size: 17px; line-height: 1.25; margin-top: 4px; overflow-wrap: anywhere; } .view.main > b { color: var(--lime); }
 .view-p { font-weight: 800; margin: 2px 0 8px; } .view-p span { color: var(--muted); font-weight: 500; font-size: 12px; }
 .view-x { color: var(--muted); font-size: 13px; margin-top: 4px; } .view-x b { color: var(--text); }
+.final-also { padding: 10px 16px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); } .final-also b { color: var(--text); }

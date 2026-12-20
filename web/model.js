@@ -135,11 +135,14 @@ export function finalPick(p, home, away) {
     if (best) break;
   }
   const name = { H: `${home} to win`, D: "Draw", A: `${away} to win` }[k];
+  // the two other most likely scores (any result): single scores are close together, about 1 in 9 is exactly right
+  const others = m.flatMap((row, i) => row.map((v, j) => [v, i, j])).filter(([, i, j]) => i !== best[0] || j !== best[1])
+    .sort((a, b) => b[0] - a[0]).slice(0, 2).map(([v, i, j]) => ({ score: `${i}-${j}`, prob: v }));
   // safest pick: the win itself from 65%, otherwise the stronger side "or draw"
   const side = p.H >= p.A ? "H" : "A";
   const safe = k !== "D" && p[k] >= 0.65 ? [name, p[k]] : [`${side === "H" ? home : away} or draw`, p[side] + p.D];
   return {
-    result: name, resultProb: p[k], score: `${best[0]}-${best[1]}`,
+    result: name, resultProb: p[k], score: `${best[0]}-${best[1]}`, scoreProb: m[best[0]][best[1]], others,
     goals: over >= 0.5 ? "Over 2.5 goals" : "Under 2.5 goals", goalsProb: Math.max(over, 1 - over),
     // a win with under 2.5 goals can't have both teams scoring: those games are close to 50/50, so say so
     btts: both(...best) ? (btts >= 0.5 ? "Yes" : "No") : "Toss-up", bttsProb: Math.max(btts, 1 - btts),

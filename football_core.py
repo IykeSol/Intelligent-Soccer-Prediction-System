@@ -528,9 +528,12 @@ def final_pick(home, away, p_home, p_draw, p_away, lam_h, lam_a, over25, btts):
     ok = next(c for c in (res & tot & both, res & tot, res) if c.any())
     i, j = np.unravel_index(np.where(ok, m, -1).argmax(), m.shape)
     name = {"H": f"{home} to win", "D": "Draw", "A": f"{away} to win"}[k]
+    # the two other most likely scores (any result): single scores are close together, about 1 in 9 is exactly right
+    others = [(f"{a}-{b}", float(m[a, b])) for a, b in zip(*np.unravel_index(np.argsort(-m, axis=None, kind="stable"), m.shape))
+              if (a, b) != (i, j)][:2]
     side = "H" if p_home >= p_away else "A"
     safe = (name, p[k]) if k != "D" and p[k] >= 0.65 else (f"{home if side == 'H' else away} or draw", p[side] + p_draw)
-    return {"result": name, "result_prob": p[k], "score": f"{i}-{j}",
+    return {"result": name, "result_prob": p[k], "score": f"{i}-{j}", "score_prob": float(m[i, j]), "others": others,
             "goals": "Over 2.5 goals" if over25 >= 0.5 else "Under 2.5 goals", "goals_prob": max(over25, 1 - over25),
             # a win with under 2.5 goals can't have both teams scoring: those games are close to 50/50, so say so
             "btts": ("Yes" if btts >= 0.5 else "No") if both[i, j] else "Toss-up", "btts_prob": max(btts, 1 - btts),

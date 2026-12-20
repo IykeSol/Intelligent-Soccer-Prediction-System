@@ -68,10 +68,13 @@ async function initPredict() {
     $("#awaySelect").value = h;
     S.pickers.home.refresh();
     S.pickers.away.refresh();
+    clearOdds();
     $("#swapBtn").classList.remove("spin");
     void $("#swapBtn").offsetWidth;
     $("#swapBtn").classList.add("spin");
   };
+  $("#homeSelect").addEventListener("change", clearOdds);
+  $("#awaySelect").addEventListener("change", clearOdds);
   $("#predictBtn").onclick = runPrediction;
   await setComp(sel.value);
 }
@@ -93,7 +96,13 @@ function teamItem(v) {
     trail: `<span class="form-dots" aria-label="Last 5 results">${formDots(info.recent)}</span>` };
 }
 
+// Typed odds belong to one match: clear them whenever the match changes
+function clearOdds() {
+  for (const id of ["oddsH", "oddsD", "oddsA", "oddsO"]) $(`#${id}`).value = "";
+}
+
 async function setComp(slug) {
+  clearOdds();
   S.comp = await loadComp(slug);
   const opts = S.comp.teams.map((t, i) => `<option value="${i}">${esc(t)}</option>`).join("");
   $("#homeSelect").innerHTML = opts;
@@ -167,7 +176,7 @@ function render(ctx, p) {
     return `<div class="view ${main ? "main" : ""}"><small>${title}</small><b>${esc(names[k])}</b><div class="view-p">${pct(q[k])} <span>${tag}</span></div>
       <div class="mini-split">${["H", "D", "A"].map((c) => `<div style="width:${q[c] * 100}%;background:${COLORS[c]}"></div>`).join("")}</div>
       <div class="mini-legend"><span>${pct(q.H)}</span><span>${pct(q.D)}</span><span>${pct(q.A)}</span></div>
-      <div class="view-x">Score <b>${f.score}</b></div><div class="view-x">${esc(f.goals)} <b>${pct(f.goalsProb)}</b></div><div class="view-x">${esc(f.safe)} <b>${pct(f.safeProb)}</b></div></div>`;
+      <div class="view-x">Score <b>${f.score}</b> ${pct(f.scoreProb)}<br>or ${f.others.map((x) => `<b>${x.score}</b> ${pct(x.prob)}`).join(", ")}</div><div class="view-x">${esc(f.goals)} <b>${pct(f.goalsProb)}</b></div><div class="view-x">${esc(f.safe)} <b>${pct(f.safeProb)}</b></div></div>`;
   };
   const bothCard = !alone ? "" : `<div class="card" style="margin-top:14px"><h3>Two predictions</h3>
       <div class="views">${view(p, ctx.oddsFrom === "yours" ? "Model + your odds" : "Model + odds", "main pick", true)}${view(alone, "Model alone", "no odds", false)}</div>
@@ -369,14 +378,15 @@ function squad(comp, t) {
 function finalCard(f) {
   const row = (k, v, p) => `<div><small>${k}</small><b>${esc(v)}</b>${p != null ? `<span>${pct(p)}</span>` : ""}</div>`;
   return `<div class="final"><div class="final-top"><small>FINAL PREDICTION</small><b>${esc(f.result)}</b><span>${pct(f.resultProb)} · confidence: ${esc(f.strength)}</span></div>
-    <div class="final-grid">${row("Score", f.score)}${row("Goals", f.goals, f.goalsProb)}${row("Both teams score", f.btts, f.bttsProb)}${row("Safest pick", f.safe, f.safeProb)}</div></div>`;
+    <div class="final-grid">${row("Score", f.score, f.scoreProb)}${row("Goals", f.goals, f.goalsProb)}${row("Both teams score", f.btts, f.bttsProb)}${row("Safest pick", f.safe, f.safeProb)}</div>
+    <div class="final-also">Also likely: ${f.others.map((x) => `<b>${x.score}</b> ${pct(x.prob)}`).join(" · ")}. Exact scores are hard: about 1 in 9 is right.</div></div>`;
 }
 
 async function runAI(ctx) {
   const btn = $("#aiBtn"), out = $("#aiOut");
   btn.disabled = true;
   const f = finalPick(ctx.p, ctx.home, ctx.away), card = finalCard(f);   // always shown, even if Gemini is unavailable
-  const finalText = `Result: ${f.result} (${pct(f.resultProb)}). Score: ${ctx.home} ${f.score} ${ctx.away}. ${f.goals} (${pct(f.goalsProb)}). Both teams to score: ${f.btts} (${pct(f.bttsProb)}). Safest pick: ${f.safe} (${pct(f.safeProb)}). Confidence: ${f.strength}.`;
+  const finalText = `Result: ${f.result} (${pct(f.resultProb)}). Score: ${ctx.home} ${f.score} ${ctx.away} (${pct(f.scoreProb)}; next most likely ${f.others.map((x) => `${x.score} ${pct(x.prob)}`).join(", ")}). ${f.goals} (${pct(f.goalsProb)}). Both teams to score: ${f.btts} (${pct(f.bttsProb)}). Safest pick: ${f.safe} (${pct(f.safeProb)}). Confidence: ${f.strength}.`;
   out.innerHTML = `${card}<div class="lu-status"><div class="spinner"></div><div>Writing the analysis… (10–20 seconds)</div></div>`;
   const [a, b] = [ctx.i, ctx.j].sort((x, y) => x - y);
   const h2h = (ctx.comp.h2h[`${a}|${b}`] || []).map(([d, h, hs, as, aw]) => `${d} ${h} ${hs}-${as} ${aw}`).join("\n");
