@@ -150,3 +150,39 @@ export function finalPick(p, home, away) {
     strength: p[k] >= 0.65 ? "Strong" : p[k] >= 0.5 ? "Medium" : "Low (close match)",
   };
 }
+
+// --- Best pick per match from ALL markets (mirrors bet_won / bet_menu / best_bet / bet_name in football_core.py) ---
+export const BEST_FLOOR = 0.6;
+export const BETS = ["H", "D", "A", "1X", "X2", "O15", "O25", "O35", "U25", "U35", "GG", "NG",
+  ...["H", "A", "1X", "X2"].flatMap((r) => ["O15", "O25", "U35", "GG"].map((g) => `${r}&${g}`))];
+
+// Did a bet win with this score? Also handles slip markets: "12" and handicaps such as H-1.5
+export function betWon(bet, [h, a]) {
+  if (bet.includes("&")) return bet.split("&").every((b) => betWon(b, [h, a]));
+  const fixed = { H: h > a, D: h === a, A: h < a, "1X": h >= a, X2: h <= a, 12: h !== a, GG: h > 0 && a > 0, NG: !(h > 0 && a > 0) };
+  if (bet in fixed) return fixed[bet];
+  if ("OU".includes(bet[0])) return (h + a > +bet.slice(1) / 10) === (bet[0] === "O");
+  return (bet[0] === "H" ? h - a : a - h) + +bet.slice(1) > 0;
+}
+
+export function betMenu(p) {
+  const m = scoreMatrix(p.lamH, p.lamA), grid = {};
+  for (const b of BETS) { grid[b] = 0; m.forEach((row, i) => row.forEach((v, j) => { if (betWon(b, [i, j])) grid[b] += v; })); }
+  const res = { H: p.H, D: p.D, A: p.A, "1X": p.H + p.D, X2: p.A + p.D };
+  return Object.fromEntries(BETS.map((b) => { const r = b.split("&")[0]; return [b, b in res ? res[b] : r in res ? (grid[b] / grid[r]) * res[r] : grid[b]]; }));
+}
+
+// The best-paying selection (lowest chance) that still has a 60%+ chance
+export function bestBet(menu) {
+  return Object.entries(menu).filter(([, p]) => p >= BEST_FLOOR).reduce((x, y) => (y[1] < x[1] ? y : x));
+}
+
+export function betName(bet, home, away) {
+  if (bet.includes("&")) {
+    const [x, y] = bet.split("&");
+    return `${betName(x, home, away)} & ${y === "GG" ? "both teams score" : betName(y, home, away).replace("Over", "over").replace("Under", "under")}`;
+  }
+  if ("OU".includes(bet[0])) return `${bet[0] === "O" ? "Over" : "Under"} ${(+bet.slice(1) / 10).toFixed(1)} goals`;
+  return { H: `${home} to win`, D: "Draw", A: `${away} to win`, "1X": `${home} or draw`, X2: `${away} or draw`,
+    GG: "Both teams to score", NG: "Not both teams to score" }[bet];
+}

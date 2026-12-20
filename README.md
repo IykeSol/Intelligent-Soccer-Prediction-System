@@ -51,6 +51,12 @@ GitHub Actions runs these every night, so there is no need to run them by hand. 
 * The GitHub workflow has several slots through the night (GitHub can start scheduled jobs hours late); a slot
   that comes within 3 hours of another update skips itself.
 
+### ⭐ Best pick from all markets
+* For every match the model prices 28 bets (winner, win or draw, over/under, both teams to score and combos such as
+  "home win & over 1.5") from one score grid. The best pick is the best-paying one that still has a 60%+ chance.
+* On 4,785 league games it never saw, with odds known, every market was within about 2 points of reality and the best
+  pick was right 65.9% of the time (picking only the winner: 53.6%). Easier bets pay less, so this is not a profit claim.
+
 ### 📒 Track record
 * `track.py` saves every published prediction before kick-off (`track_record.json`) and marks it once the result
   is in; nothing but the result changes after kick-off. The site's **Results** tab shows all of it, good or bad.

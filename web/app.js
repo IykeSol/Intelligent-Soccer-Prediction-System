@@ -1,4 +1,4 @@
-import { finalPick, lineupFeatures, lineupImportance, lineupMetrics, predict } from "./model.js";
+import { bestBet, betMenu, betName, betWon, finalPick, lineupFeatures, lineupImportance, lineupMetrics, predict } from "./model.js";
 import { badge, makePicker } from "./picker.js";
 
 const $ = (s) => document.querySelector(s);
@@ -156,6 +156,18 @@ async function runPrediction() {
   checkLineups(ctx);
 }
 
+// Best pick from all markets, plus a menu of the other bets for this match
+function betsCard(p, home, away) {
+  const M = betMenu(p), [b, c] = bestBet(M), fav = p.H >= p.A ? "H" : "A", dc = fav === "H" ? "1X" : "X2";
+  const groups = [["Goals", ["O15", "O25", "O35", "U25", "U35", "GG", "NG"]], ["Win + goals", [`${fav}&O15`, `${fav}&O25`, `${fav}&GG`, `${fav}&U35`]],
+    ["Win or draw", ["1X", "X2"]], ["Win or draw + goals", [`${dc}&O15`, `${dc}&O25`, `${dc}&GG`, `${dc}&U35`]]];
+  const row = (k) => `<div class="bet ${k === b ? "on" : ""}"><span>${esc(betName(k, home, away))}</span><b>${pct(M[k])}</b><small>${(1 / M[k]).toFixed(2)}</small></div>`;
+  return `<div class="card best" style="margin-top:14px"><small class="best-k">BEST PICK (ALL MARKETS)</small><h2>${esc(betName(b, home, away))}</h2>
+      <div class="sub"><b>${pct(c)}</b> chance · worth taking at odds of <b>${(1 / c).toFixed(2)}</b> or more</div>
+      <details><summary>See more bets for this match</summary>${groups.map(([t, ks]) => `<div class="bet-h"><span>${t}</span><b>Chance</b><small>Min odds</small></div>${ks.map(row).join("")}`).join("")}
+        <div class="note" style="margin-top:8px">If your bookmaker pays less than the min odds, the price is too low for the chance.</div></details></div>`;
+}
+
 function render(ctx, p) {
   const { comp, home, away } = ctx;
   const L = label(p, comp.kind);
@@ -196,6 +208,7 @@ function render(ctx, p) {
       </div>
       ${ring(L.conf, L.strong)}
     </div>
+    ${betsCard(p, home, away)}
     ${reverseLine}${oddsLine}
     ${bothCard}
 
@@ -379,14 +392,15 @@ function finalCard(f) {
   const row = (k, v, p) => `<div><small>${k}</small><b>${esc(v)}</b>${p != null ? `<span>${pct(p)}</span>` : ""}</div>`;
   return `<div class="final"><div class="final-top"><small>FINAL PREDICTION</small><b>${esc(f.result)}</b><span>${pct(f.resultProb)} · confidence: ${esc(f.strength)}</span></div>
     <div class="final-grid">${row("Score", f.score, f.scoreProb)}${row("Goals", f.goals, f.goalsProb)}${row("Both teams score", f.btts, f.bttsProb)}${row("Safest pick", f.safe, f.safeProb)}</div>
+    <div class="final-also">⭐ Best pick from all markets: <b>${esc(f.best)}</b> ${pct(f.bestProb)}</div>
     <div class="final-also">Also likely: ${f.others.map((x) => `<b>${x.score}</b> ${pct(x.prob)}`).join(" · ")}. Exact scores are hard: about 1 in 9 is right.</div></div>`;
 }
 
 async function runAI(ctx) {
   const btn = $("#aiBtn"), out = $("#aiOut");
   btn.disabled = true;
-  const f = finalPick(ctx.p, ctx.home, ctx.away), card = finalCard(f);   // always shown, even if Gemini is unavailable
-  const finalText = `Result: ${f.result} (${pct(f.resultProb)}). Score: ${ctx.home} ${f.score} ${ctx.away} (${pct(f.scoreProb)}; next most likely ${f.others.map((x) => `${x.score} ${pct(x.prob)}`).join(", ")}). ${f.goals} (${pct(f.goalsProb)}). Both teams to score: ${f.btts} (${pct(f.bttsProb)}). Safest pick: ${f.safe} (${pct(f.safeProb)}). Confidence: ${f.strength}.`;
+  const bb = bestBet(betMenu(ctx.p)), f = { ...finalPick(ctx.p, ctx.home, ctx.away), best: betName(bb[0], ctx.home, ctx.away), bestProb: bb[1] }, card = finalCard(f);   // always shown, even if Gemini is unavailable
+  const finalText = `Result: ${f.result} (${pct(f.resultProb)}). Score: ${ctx.home} ${f.score} ${ctx.away} (${pct(f.scoreProb)}; next most likely ${f.others.map((x) => `${x.score} ${pct(x.prob)}`).join(", ")}). ${f.goals} (${pct(f.goalsProb)}). Both teams to score: ${f.btts} (${pct(f.bttsProb)}). Safest pick: ${f.safe} (${pct(f.safeProb)}). Best pick from all markets: ${f.best} (${pct(f.bestProb)}). Confidence: ${f.strength}.`;
   out.innerHTML = `${card}<div class="lu-status"><div class="spinner"></div><div>Writing the analysis… (10–20 seconds)</div></div>`;
   const [a, b] = [ctx.i, ctx.j].sort((x, y) => x - y);
   const h2h = (ctx.comp.h2h[`${a}|${b}`] || []).map(([d, h, hs, as, aw]) => `${d} ${h} ${hs}-${as} ${aw}`).join("\n");
@@ -436,7 +450,7 @@ function renderFixtures() {
     const p = predict(f.raw, { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho,
       ...(mk && f.odds ? { market: mk, odds: f.odds } : {}), ...(f.rates ? { rates: f.rates } : {}) });
     const alone = predict(f.raw), own = favourite(alone);
-    return { ...f, p, L: label(p, f.kind), own, ownP: alone[own], clash: p.withOdds && own !== favourite(p) };
+    return { ...f, p, L: label(p, f.kind), own, ownP: alone[own], best: bestBet(betMenu(p)), clash: p.withOdds && own !== favourite(p) };
   });
   const comps = ["All", ...new Set(all.map((f) => f.comp))];
   if (!comps.includes(S.fxFilter)) S.fxFilter = "All";
@@ -461,8 +475,8 @@ function renderFixtures() {
         <div class="bars"><div class="mini-split">${["H", "D", "A"].map((k) => `<div style="width:${f.p[k] * 100}%;background:${COLORS[k]}"></div>`).join("")}</div>
           <div class="mini-legend"><span>${pct(f.p.H)}</span><span>${pct(f.p.D)}</span><span>${pct(f.p.A)}</span></div>
           <div class="mini-legend"><span>O2.5 ${pct(f.p.goals["over_2.5"])}</span><span>BTTS ${pct(f.p.goals.btts)}</span></div></div>
-        <div class="pick fx-pick"><small>Pick${f.L.strong ? '<span class="tag">STRONG</span>' : ""}</small><b>${esc(name)}</b>
-          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small>${p2(f)}</div>
+        <div class="pick fx-pick"><small>Best pick</small><b>${esc(betName(f.best[0], f.home, f.away))}</b><small>${pct(f.best[1])}</small>
+          <small class="own">Winner: ${esc(name)} ${pct(f.L.conf)}${f.L.strong ? '<span class="tag">STRONG</span>' : ""}${o ? ` @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small>${p2(f)}</div>
       </div>`;
     }).join("")}`).join("");
 }
@@ -528,14 +542,6 @@ async function initResults() {
   renderResults();
 }
 
-// Did a selection win, given the final score? (mirrors track.won)
-function betWon(m, [h, a]) {
-  if (m.length === 1) return { H: h > a, D: h === a, A: h < a }[m];
-  if (["1X", "X2", "12"].includes(m)) return { "1X": h >= a, X2: h <= a, 12: h !== a }[m];
-  if ("OU".includes(m[0])) return (h + a > +m.slice(1) / 10) === (m[0] === "O");
-  return (m[0] === "H" ? h - a : a - h) + +m.slice(1) > 0;
-}
-
 function renderResults() {
   const R = S.record, s = R.summary, a = s.all;
   const dayName = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -544,24 +550,27 @@ function renderResults() {
   const profit = (back, n) => `${back >= n ? "+" : "−"}${Math.abs(Math.round((back - n) * 100)).toLocaleString()}`;
   const days = [...new Set(R.matches.map((m) => m.day))];
   const day = days.includes(S.resDay) ? S.resDay : days.find((d) => R.matches.some((m) => m.day === d && Array.isArray(m.res))) || days[0];
-  const ms = R.matches.filter((m) => m.day === day).sort((x, y) => y.conf - x.conf);
+  const ms = R.matches.filter((m) => m.day === day).sort((x, y) => (x.ko || "").localeCompare(y.ko || "") || y.conf - x.conf);
   const done = ms.filter((m) => Array.isArray(m.res)), mark = (ok) => `<span class="mk ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"}</span>`;
   const name = (m, k) => ({ H: `${m.home} to win`, D: "Draw", A: `${m.away} to win`, "1X": `${m.home} or draw`, X2: `${m.away} or draw` }[k]);
   const own = (m) => "HDA"[m.m.indexOf(Math.max(...m.m))];
   const row = (m) => {
     const r = Array.isArray(m.res) ? m.res : null, M = (k) => (r ? mark(betWon(k, r)) : "");
-    return `<div class="rs ${r ? (betWon(m.pick, r) ? "ok" : "no") : ""}"><div class="rs-top"><b>${esc(m.home)} v ${esc(m.away)}</b><span class="rs-sc">${r ? `${r[0]}-${r[1]}` : m.res === "void" ? "void" : "waiting"}</span></div>
+    const top = m.best || m.pick;
+    return `<div class="rs ${r ? (betWon(top, r) ? "ok" : "no") : ""}"><div class="rs-top"><b>${esc(m.home)} v ${esc(m.away)}</b><span class="rs-sc">${r ? `${r[0]}-${r[1]}` : m.res === "void" ? "void" : "waiting"}</span></div>
       <div class="note">${compMeta(m.comp)?.icon || "⚽"} ${esc(m.comp)}</div>
+      ${m.best ? `<div class="rs-best">${M(m.best)}⭐ ${esc(betName(m.best, m.home, m.away))} <small>${pct(m.best_p)}</small></div>` : ""}
       <div class="rs-picks"><span>${M(m.pick)}${esc(name(m, m.pick))} <small>${pct(m.conf)}${m.odds ? ` @${m.odds.toFixed(2)}` : ""}</small></span>
         ${m.m ? `<span>${M(own(m))}Model alone: ${esc(name(m, own(m)))} <small>${pct(Math.max(...m.m))}</small></span>` : ""}
         ${m.safe !== m.pick ? `<span>${M(m.safe)}${esc(name(m, m.safe))} <small>${pct(m.safe_p)}</small></span>` : ""}
         <span>${M(m.over >= 0.5 ? "O25" : "U25")}${m.over >= 0.5 ? "Over" : "Under"} 2.5 <small>${pct(Math.max(m.over, 1 - m.over))}</small></span></div></div>`;
   };
   const daySlips = R.slips.find((x) => x.day === day);
-  $("#results").innerHTML = `<div class="info">📒 Every prediction is saved before kick-off and marked afterwards, good or bad. It can't be changed once a game starts. Started ${esc(dayName(s.since))}.</div>
+  $("#results").innerHTML = `<div class="info">📒 Every prediction is saved before kick-off and marked afterwards, good or bad. It can't be changed once a game starts. Started ${esc(dayName(s.since))}. ⭐ Best picks from all markets started on Sun 20 Dec, so earlier days only show who wins and over/under.</div>
     ${a ? `<div class="card" style="margin-top:12px"><h3>All predictions so far</h3><div class="kpis">
-      ${kpi("Main pick (model + odds)", a.hits, a.n, `model expected ${Math.round(a.expected)}`)}
-      ${a.alone_n ? kpi("Model alone (no odds)", a.alone, a.alone_n, "same games") : ""}
+      ${a.best_n ? kpi("⭐ Best pick (all markets)", a.best, a.best_n, `expected ${Math.round(a.best_expected)}`) : ""}
+      ${kpi("Who wins (model + odds)", a.hits, a.n, `model expected ${Math.round(a.expected)}`)}
+      ${a.alone_n ? kpi("Who wins (model alone)", a.alone, a.alone_n, "same games") : ""}
       ${kpi("Safest pick", a.safe, a.n, `expected ${Math.round(a.safe_expected)}`)}
       ${kpi("Over / under 2.5", a.goals, a.n)}
       ${kpi("Both teams score", a.btts, a.n)}
@@ -572,7 +581,7 @@ function renderResults() {
       <h3 style="margin-top:18px">By competition</h3>${s.comps.map((b) => `<div class="band comp"><span>${esc(b.name)}</span><div class="track"><i style="width:${(b.hits / b.n) * 100}%"></i></div><b>${b.hits}/${b.n}</b></div>`).join("")}</div>` : ""}
     ${s.slips.length ? `<div class="card" style="margin-top:12px"><h3>Slips so far</h3>${s.slips.map((x) => `<div class="band comp"><span>${x.target} odds</span><div class="note">won ${x.won} of ${x.n} · expected about ${x.expected.toFixed(1)}</div><b>${profit(x.back, x.n)}</b></div>`).join("")}<div class="note">Profit or loss from staking 100 on each slip.</div></div>` : ""}
     <div class="chips" id="resDays" style="margin-top:16px">${days.map((d) => `<button class="chip ${d === day ? "on" : ""}" data-d="${d}">${esc(dayName(d))}</button>`).join("")}</div>
-    ${done.length ? `<div class="note" style="margin:8px 2px">${done.filter((m) => betWon(m.pick, m.res)).length} of ${done.length} result picks right${ms.length > done.length ? ` · ${ms.length - done.length} waiting` : ""}</div>` : `<div class="note" style="margin:8px 2px">Results are filled in by the next nightly update.</div>`}
+    ${done.length ? `<div class="note" style="margin:8px 2px">${done.some((m) => m.best) ? `⭐ ${done.filter((m) => m.best && betWon(m.best, m.res)).length} of ${done.filter((m) => m.best).length} best picks right · ` : ""}${done.filter((m) => betWon(m.pick, m.res)).length} of ${done.length} winners right${ms.length > done.length ? ` · ${ms.length - done.length} waiting` : ""}</div>` : `<div class="note" style="margin:8px 2px">Results are filled in by the next nightly update.</div>`}
     ${daySlips ? `<details class="card rs-slips"><summary>🎟️ That day's slips: ${daySlips.slips.filter((x) => x.status === "won").length} won, ${daySlips.slips.filter((x) => x.status === "lost").length} lost, ${daySlips.slips.filter((x) => x.status === "pending").length} waiting</summary>
       ${daySlips.slips.map((x) => `<div class="rs ${x.status === "won" ? "ok" : x.status === "lost" ? "no" : ""}"><div class="rs-top"><b>${esc(x.name)} · ${x.target} odds</b><span class="rs-sc">${x.status === "pending" ? "waiting" : x.status}</span></div>
         <div class="rs-picks">${x.legs.map((l) => `<span>${l.won === true || l.won === false ? mark(l.won) : ""}${esc(l.pick)} <small>${esc(l.home)} v ${esc(l.away)} @${l.odds.toFixed(2)}</small></span>`).join("")}</div></div>`).join("")}</details>` : ""}

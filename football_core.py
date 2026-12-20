@@ -539,3 +539,51 @@ def final_pick(home, away, p_home, p_draw, p_away, lam_h, lam_a, over25, btts):
             "btts": ("Yes" if btts >= 0.5 else "No") if both[i, j] else "Toss-up", "btts_prob": max(btts, 1 - btts),
             "safe": safe[0], "safe_prob": safe[1],
             "strength": "Strong" if p[k] >= 0.65 else "Medium" if p[k] >= 0.5 else "Low (close match)"}
+
+
+# ---------------------------------------------------------------------------------------------
+# Best pick per match from ALL markets (mirrored in web/model.js). Tested on 4,785 unseen league games with odds:
+# every market below was within about 2 points of what really happened, and the best pick was right 65.9% of the time.
+# ---------------------------------------------------------------------------------------------
+BEST_FLOOR = 0.60      # the best pick is the best-paying selection that still has at least this chance
+BETS = ["H", "D", "A", "1X", "X2", "O15", "O25", "O35", "U25", "U35", "GG", "NG"] + \
+    [f"{r}&{g}" for r in ("H", "A", "1X", "X2") for g in ("O15", "O25", "U35", "GG")]
+
+
+def bet_won(bet, h, a):
+    """Did a bet win with this score? Works on numbers and on arrays (score grids)."""
+    if "&" in bet:
+        x, y = bet.split("&")
+        return np.logical_and(bet_won(x, h, a), bet_won(y, h, a))
+    if bet in ("GG", "NG"):
+        both = np.logical_and(np.greater(h, 0), np.greater(a, 0))
+        return both if bet == "GG" else np.logical_not(both)
+    if bet[0] in "OU":
+        return np.equal(np.greater(np.add(h, a), int(bet[1:]) / 10), bet[0] == "O")
+    return {"H": np.greater(h, a), "D": np.equal(h, a), "A": np.less(h, a), "1X": np.greater_equal(h, a), "X2": np.less_equal(h, a)}[bet]
+
+
+def bet_menu(p_home, p_draw, p_away, lam_h, lam_a):
+    """Chance of every bet in BETS. Results use the given probabilities; goals come from the score grid;
+    combos are the grid's share of that result, so "win & over 1.5" can never beat "win"."""
+    m = score_matrix(lam_h, lam_a)
+    h, a = np.indices(m.shape)
+    res = {"H": p_home, "D": p_draw, "A": p_away, "1X": p_home + p_draw, "X2": p_away + p_draw}
+    grid = {b: float(m[bet_won(b, h, a)].sum()) for b in BETS}
+    return {b: float(res[b]) if b in res else grid[b] / grid[r] * float(res[r]) if (r := b.split("&")[0]) in res else grid[b] for b in BETS}
+
+
+def best_bet(menu):
+    """(bet, chance): the best-paying selection (lowest chance) that still has BEST_FLOOR or more."""
+    return min(((b, p) for b, p in menu.items() if p >= BEST_FLOOR), key=lambda x: x[1])
+
+
+def bet_name(bet, home, away):
+    if "&" in bet:
+        x, y = bet.split("&")
+        y = "both teams score" if y == "GG" else bet_name(y, home, away).replace("Over", "over").replace("Under", "under")
+        return f"{bet_name(x, home, away)} & {y}"
+    if bet[0] in "OU":
+        return f"{'Over' if bet[0] == 'O' else 'Under'} {int(bet[1:]) / 10:.1f} goals"
+    return {"H": f"{home} to win", "D": "Draw", "A": f"{away} to win", "1X": f"{home} or draw", "X2": f"{away} or draw",
+            "GG": "Both teams to score", "NG": "Not both teams to score"}[bet]

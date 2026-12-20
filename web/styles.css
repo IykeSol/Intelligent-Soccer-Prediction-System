@@ -385,3 +385,12 @@ body { overflow-x: clip; }
 .view-p { font-weight: 800; margin: 2px 0 8px; } .view-p span { color: var(--muted); font-weight: 500; font-size: 12px; }
 .view-x { color: var(--muted); font-size: 13px; margin-top: 4px; } .view-x b { color: var(--text); }
 .final-also { padding: 10px 16px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); } .final-also b { color: var(--text); }
+
+/* best pick from all markets */
+.best { border-color: rgba(184,245,60,.45); background: linear-gradient(180deg, rgba(184,245,60,.07), transparent 70%), var(--surface); }
+.best-k { color: var(--lime); font-size: 11px; font-weight: 800; letter-spacing: .08em; } .best h2 { margin: 4px 0; font-size: 22px; line-height: 1.25; }
+.best summary { cursor: pointer; margin-top: 12px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.bet, .bet-h { display: grid; grid-template-columns: minmax(0, 1fr) 56px 62px; gap: 8px; padding: 7px 8px; font-size: 14px; border-radius: 8px; align-items: center; }
+.bet b, .bet small, .bet-h b, .bet-h small { text-align: right; } .bet small { color: var(--muted); font-size: 13px; } .bet:nth-child(even) { background: rgba(255,255,255,.03); }
+.bet.on { background: rgba(184,245,60,.14); } .bet-h { margin-top: 10px; color: var(--faint); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; } .bet-h small { font-size: 11px; }
+.rs-best { margin-top: 6px; font-weight: 700; } .rs-best small { color: var(--muted); }

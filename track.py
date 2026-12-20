@@ -21,13 +21,14 @@ import sys
 import numpy as np
 import pandas as pd
 
-from football_core import final_pick, markets_from_matrix, score_matrix
+from football_core import best_bet, bet_menu, bet_won, final_pick, markets_from_matrix, score_matrix
 
 LOG = "track_record.json"
 WEB = os.path.join("web", "data", "record.json")
 LAGOS = "Africa/Lagos"
 DAYS_AHEAD = 2          # log a match once it is at most this many days away
 VOID_AFTER = 10
+BEST_SINCE = pd.Timestamp("2026-12-20T08:50Z")   # best picks count only from the moment the site started publishing them
 RECENT_DAYS = 14        # days shown match by match on the site
 # football-data respelled these clubs; early predictions were logged under the old names
 RENAMED = {"Erzurum BB": "Erzurumspor", "Waasland-Beveren": "Beveren"}
@@ -67,6 +68,10 @@ def log_matches(rec, fixtures, now):
         if "probs" not in f or not (pd.Timestamp(f["kickoff"]) > now if f.get("kickoff") else f["date"] > today):
             continue
         e = entry(f, now.isoformat(timespec="minutes"))
+        if now >= BEST_SINCE:
+            lh, la = np.exp(f.get("rates") or f["raw"][3:5])
+            b, p = best_bet(bet_menu(f["probs"]["H"], f["probs"]["D"], f["probs"]["A"], lh, la))
+            e["best"], e["best_p"] = b, round(p, 4)
         if e["day"] > last:
             continue
         for k in [k for k, o in rec["matches"].items() if "res" not in o and (o["home"], o["away"]) == (e["home"], e["away"])
@@ -100,6 +105,8 @@ def log_slips(rec, slips, now):
 
 def won(market, h, a):
     """Did a selection win, given the final score?"""
+    if "&" in market or market in ("GG", "NG"):
+        return bool(bet_won(market, h, a))
     if market in ("H", "D", "A"):
         return {"H": h > a, "D": h == a, "A": h < a}[market]
     if market in ("1X", "X2", "12"):
@@ -151,6 +158,8 @@ def summary(rec):
         priced = [(h, e["odds"]) for h, e in zip(hit, es) if e.get("odds")]
         return {"n": n, "hits": sum(hit), "expected": round(sum(e["conf"] for e in es), 1),
                 "alone": sum(won("HDA"[int(np.argmax(e["m"]))], *e["res"]) for e in es if "m" in e), "alone_n": sum("m" in e for e in es),
+                "best_n": sum("best" in e for e in es), "best": sum(won(e["best"], *e["res"]) for e in es if "best" in e),
+                "best_expected": round(sum(e["best_p"] for e in es if "best" in e), 1),
                 "safe": sum(won(e["safe"], *e["res"]) for e in es), "safe_expected": round(sum(e["safe_p"] for e in es), 1),
                 "goals": sum((sum(e["res"]) > 2.5) == (e["over"] >= .5) for e in es),
                 "btts": sum((min(e["res"]) > 0) == (e["btts"] >= .5) for e in es),

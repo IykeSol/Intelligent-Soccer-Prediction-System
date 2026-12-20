@@ -7,7 +7,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from football_core import (BIG5, EUROPE_COMPS, LiveState, Lineups, apply_market, final_pick, load_matches, markets_from_matrix,
+from football_core import (BIG5, EUROPE_COMPS, LiveState, Lineups, apply_market, best_bet, bet_menu, bet_name, final_pick, load_matches, markets_from_matrix,
                            score_matrix)
 from news import team_news
 from lineups import LINEUP_COMPS, live_lineup, load_name_map
@@ -367,6 +367,13 @@ with tab_match:
             {' · bookmaker odds included' if pr['with_odds'] else ''}</div>
         </div>""", unsafe_allow_html=True)
 
+        menu = bet_menu(pr["H"], pr["D"], pr["A"], pr["xg_h"], pr["xg_a"])
+        bb, bp = best_bet(menu)
+        st.success(f"⭐ **Best pick from all markets: {bet_name(bb, home_team, away_team)}** · {bp:.0%} chance · worth taking at "
+                   f"odds of {1 / bp:.2f} or more")
+        with st.expander("See more bets for this match"):
+            st.dataframe(pd.DataFrame([{"Bet": bet_name(b, home_team, away_team), "Chance": f"{c:.0%}", "Min odds": f"{1 / c:.2f}"}
+                                       for b, c in sorted(menu.items(), key=lambda x: -x[1]) if c >= 0.15]), hide_index=True, width="stretch")
         if pr["with_odds"]:
             alone = predict(home_team, away_team, kind, neutral, *xis)
             fav = max(("H", "D", "A"), key=lambda k: alone[k])
@@ -489,12 +496,13 @@ def fixture_row(date_, comp, h, a, kind, neutral=False, odds=None, rates=None):
     clean = {k: float(v) for k, v in (odds or {}).items() if v is not None and pd.notna(v) and float(v) > 1}
     pr = predict(h, a, kind, neutral, odds=clean if all(k in clean for k in ("H", "D", "A")) else None, rates=rates)
     th = STRONG_WITH_ODDS.get(kind, STRONG[kind]) if pr["with_odds"] else STRONG[kind]
+    bb, bp = best_bet(bet_menu(pr["H"], pr["D"], pr["A"], pr["xg_h"], pr["xg_a"]))
     best = max(("H", "D", "A"), key=lambda k: pr[k])
     o = (odds or {}).get(best)
     o = o if o is not None and pd.notna(o) else np.nan
     return {
         "Date": date_.strftime("%a %d %b"), "Competition": f"{COMP_ICON.get(comp, '⚽')} {comp}", "Match": f"{h} vs {a}",
-        "Pick": {"H": "Home", "D": "Draw", "A": "Away"}[best], "Prob": pr[best],
+        "Best pick": f"{bet_name(bb, h, a)} ({bp:.0%})", "Winner": {"H": "Home", "D": "Draw", "A": "Away"}[best], "Prob": pr[best],
         "Odds": o, "Edge": pr[best] * o - 1 if pd.notna(o) else np.nan,
         "Strong": "✅" if pr[best] >= th else "",
         "H/D/A": f"{pr['H']:.0%} / {pr['D']:.0%} / {pr['A']:.0%}",
@@ -571,8 +579,10 @@ with tab_results:
         st.info("📒 Every prediction is saved before kick-off and marked afterwards, good or bad. "
                 f"It can't be changed once a game starts. Started {record['summary']['since']}.")
         if a:
+            if a.get("best_n"):
+                st.metric("⭐ Best pick (all markets)", f"{a['best'] / a['best_n']:.0%}", f"{a['best']} of {a['best_n']}", delta_color="off")
             cols = st.columns(4)
-            cols[0].metric("Main pick (model + odds)", f"{a['hits'] / a['n']:.0%}", f"{a['hits']} of {a['n']}"
+            cols[0].metric("Who wins (model + odds)", f"{a['hits'] / a['n']:.0%}", f"{a['hits']} of {a['n']}"
                            + (f" · model alone {a['alone']} of {a['alone_n']}" if a.get("alone_n") else ""), delta_color="off")
             cols[1].metric("Safest pick", f"{a['safe'] / a['n']:.0%}", f"{a['safe']} of {a['n']}", delta_color="off")
             cols[2].metric("Over / under 2.5", f"{a['goals'] / a['n']:.0%}", f"{a['goals']} of {a['n']}", delta_color="off")
@@ -583,7 +593,9 @@ with tab_results:
                                        for b in record["summary"]["bands"]]), hide_index=True, width="stretch")
         st.dataframe(pd.DataFrame([{
             "Day": m["day"], "Match": f"{m['home']} v {m['away']}", "Competition": m["comp"],
-            "Prediction": {"H": f"{m['home']} to win", "D": "Draw", "A": f"{m['away']} to win"}[m["pick"]],
+            "⭐ Best pick": (f"{bet_name(m['best'], m['home'], m['away'])} ({m['best_p']:.0%})"
+                            + ((" ✅" if won(m["best"], *m["res"]) else " ❌") if isinstance(m.get("res"), list) else "")) if m.get("best") else "",
+            "Winner": {"H": f"{m['home']} to win", "D": "Draw", "A": f"{m['away']} to win"}[m["pick"]],
             "Chance": f"{m['conf']:.0%}", "Score": f"{m['res'][0]}-{m['res'][1]}" if isinstance(m.get("res"), list) else m.get("res", "waiting"),
             "": ("✅" if won(m["pick"], *m["res"]) else "❌") if isinstance(m.get("res"), list) else ""}
             for m in record["matches"]]), hide_index=True, width="stretch")

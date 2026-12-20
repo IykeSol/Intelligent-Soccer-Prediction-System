@@ -44,7 +44,8 @@ STYLES = [
     {"key": "best", "name": "Best chance", "families": {"result", "chance", "goals"}, "mix": False,
      "desc": "Any market. The highest chance of all winning."},
     {"key": "mixed", "name": "Mixed", "families": {"result", "chance", "goals"}, "mix": True,
-     "desc": "At least one win, one double chance/handicap and one goals pick."},
+     "max_result": 2,
+     "desc": "A real mix: at least one win, one double chance or handicap and one goals pick, and never more than 2 straight wins."},
     {"key": "safer", "name": "No straight wins", "families": {"chance", "goals"}, "mix": False,
      "desc": "Double chance, handicaps and goals only, no 'team to win' picks."},
     {"key": "goals", "name": "Goals only", "families": {"goals"}, "mix": False,
@@ -153,27 +154,29 @@ def best_slip(rows, target, style, floor=MIN_PROB):
     # key (bucket of exact log-odds, family mask, target reached?) -> (score, n_legs, choices, exact log-odds).
     # "Target reached" is part of the key so a valid slip is never replaced by a higher-chance one that
     # falls just short of the target (adding legs only increases the odds, so "reached" never flips back).
-    states = {(0, 0, False): (0.0, 0, (), 0.0)}
+    cap = style.get("max_result")            # most straight results (H/D/A) allowed in one slip
+    states = {(0, 0, 0, False): (0.0, 0, (), 0.0)}
     for mi, row in enumerate(rows):
         legs = [(li, l) for li, l in enumerate(row["_legs"])
                 if l["family"] in style["families"] and l["prob"] >= floor]
         if not legs:
             continue
         new = dict(states)
-        for (b, mask, _), (sc, n, ch, lo_sum) in states.items():
+        for (b, mask, nr, _), (sc, n, ch, lo_sum) in states.items():
             if n >= MAX_LEGS:
                 continue
             for li, leg in legs:
                 total = lo_sum + math.log(leg["odds"])
-                if total > hi:
+                k = nr + (cap is not None and leg["family"] == "result")
+                if total > hi or (cap is not None and k > cap):
                     continue
-                key = (int(total / STEP), mask | bit[leg["family"]] if style["mix"] else 0, total >= lo - 1e-9)
+                key = (int(total / STEP), mask | bit[leg["family"]] if style["mix"] else 0, k, total >= lo - 1e-9)
                 cand = (sc + math.log(leg["prob"]), n + 1, ch + ((mi, li),), total)
                 if key not in new or cand[0] > new[key][0]:
                     new[key] = cand
         states = new
     best = None
-    for (b, mask, reached), st in states.items():
+    for (b, mask, _, reached), st in states.items():
         if st[1] and reached and (not style["mix"] or mask == full) and \
                 (best is None or st[0] > best[0]):
             best = st
