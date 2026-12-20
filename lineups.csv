@@ -269099,3 +269099,377 @@ date,comp,event_id,team,player_id,player,pos
 2026-12-19,Bundesliga,401884699,Dortmund,222991,Julian Ryerson,RM
 2026-12-19,Bundesliga,401884699,Dortmund,291629,Fábio Silva,CF-L
 2026-12-19,Bundesliga,401884699,Dortmund,186381,Serhou Guirassy,CF-R
+2026-12-20,Serie A,401874777,Atalanta,174915,Marco Sportiello,G
+2026-12-20,Serie A,401874777,Atalanta,309812,Giorgio Scalvini,CD-L
+2026-12-20,Serie A,401874777,Atalanta,99909,Thomas Kristensen,CD-R
+2026-12-20,Serie A,401874777,Atalanta,182627,Davide Zappacosta,LB
+2026-12-20,Serie A,401874777,Atalanta,268452,Raoul Bellanova,RB
+2026-12-20,Serie A,401874777,Atalanta,296319,Charles De Ketelaere,AM
+2026-12-20,Serie A,401874777,Atalanta,189668,Mario Pasalic,LM
+2026-12-20,Serie A,401874777,Atalanta,194711,Franck Kessié,RM
+2026-12-20,Serie A,401874777,Atalanta,258158,Nikola Krstovic,F
+2026-12-20,Serie A,401874777,Atalanta,288488,Nicola Zalewski,AM-L
+2026-12-20,Serie A,401874777,Atalanta,237435,Eljif Elmas,AM-R
+2026-12-20,Serie A,401874777,Napoli,219531,Vanja Milinkovic-Savic,G
+2026-12-20,Serie A,401874777,Napoli,282585,Benoît Badiashile,CD
+2026-12-20,Serie A,401874777,Napoli,234881,Mathías Olivera,CD-L
+2026-12-20,Serie A,401874777,Napoli,297360,Rafa Marín,CD-R
+2026-12-20,Serie A,401874777,Napoli,255850,Scott McTominay,CM-L
+2026-12-20,Serie A,401874777,Napoli,274217,Billy Gilmour,CM-R
+2026-12-20,Serie A,401874777,Napoli,346622,Costantino Favasuli,LM
+2026-12-20,Serie A,401874777,Napoli,155904,Giovanni Di Lorenzo,RM
+2026-12-20,Serie A,401874777,Napoli,309273,Rasmus Højlund,F
+2026-12-20,Serie A,401874777,Napoli,255344,Noa Lang,CF-L
+2026-12-20,Serie A,401874777,Napoli,188306,Matteo Politano,CF-R
+2026-12-20,Serie A,401874785,Torino,252406,Lucas Perri,G
+2026-12-20,Serie A,401874785,Torino,239120,Adrian Ismajli,CD
+2026-12-20,Serie A,401874785,Torino,274258,Saúl Coco,CD-L
+2026-12-20,Serie A,401874785,Torino,271191,Nathan Patterson,CD-R
+2026-12-20,Serie A,401874785,Torino,290592,Daniel Bragança,CM-L
+2026-12-20,Serie A,401874785,Torino,336394,Cesare Casadei,CM-R
+2026-12-20,Serie A,401874785,Torino,210392,Rolando Mandragora,AM
+2026-12-20,Serie A,401874785,Torino,338266,Gvidas Gineitis,LM
+2026-12-20,Serie A,401874785,Torino,297786,Gaetano Oristanio,RM
+2026-12-20,Serie A,401874785,Torino,213725,Ché Adams,CF-L
+2026-12-20,Serie A,401874785,Torino,189974,Giovanni Simeone,CF-R
+2026-12-20,Serie A,401874785,Cagliari,278987,Elia Caprile,G
+2026-12-20,Serie A,401874785,Cagliari,196901,Yerry Mina,CD
+2026-12-20,Serie A,401874785,Cagliari,361506,Juan Rodríguez,CD-L
+2026-12-20,Serie A,401874785,Cagliari,332684,Zé Pedro,CD-R
+2026-12-20,Serie A,401874785,Cagliari,186437,Alessandro Deiola,CM-L
+2026-12-20,Serie A,401874785,Cagliari,272745,Michel Adopo,CM-R
+2026-12-20,Serie A,401874785,Cagliari,202332,Harry Winks,AM
+2026-12-20,Serie A,401874785,Cagliari,322913,Adam Obert,LM
+2026-12-20,Serie A,401874785,Cagliari,265965,Yukinari Sugawara,RM
+2026-12-20,Serie A,401874785,Cagliari,290545,Daniel Maldini,CF-L
+2026-12-20,Serie A,401874785,Cagliari,261173,M'Bala Nzola,CF-R
+2026-12-20,Serie A,401874836,Fiorentina,108482,David de Gea,G
+2026-12-20,Serie A,401874836,Fiorentina,364156,Viery,CD-L
+2026-12-20,Serie A,401874836,Fiorentina,310216,Radu Dragusin,CD-R
+2026-12-20,Serie A,401874836,Fiorentina,367861,Álex Jiménez,LB
+2026-12-20,Serie A,401874836,Fiorentina,168453,Dodô,RB
+2026-12-20,Serie A,401874836,Fiorentina,386989,Christ Inao Oulaï,CM
+2026-12-20,Serie A,401874836,Fiorentina,356213,Arthur Atta,LM
+2026-12-20,Serie A,401874836,Fiorentina,276237,Marco Brescianini,RM
+2026-12-20,Serie A,401874836,Fiorentina,312757,Mateo Pellegrino,F
+2026-12-20,Serie A,401874836,Fiorentina,262591,Pedro Gonçalves,LF
+2026-12-20,Serie A,401874836,Fiorentina,297784,Wilfried Gnonto,RF
+2026-12-20,Serie A,401874836,Bologna,179358,Lukasz Skorupski,G
+2026-12-20,Serie A,401874836,Bologna,250707,Nicoló Casale,CD
+2026-12-20,Serie A,401874836,Bologna,304222,Arthur Theate,CD-L
+2026-12-20,Serie A,401874836,Bologna,91873,Matteo Darmian,CD-R
+2026-12-20,Serie A,401874836,Bologna,228333,Nikola Moro,CM-L
+2026-12-20,Serie A,401874836,Bologna,320947,Oussama El Azzouzi,CM-R
+2026-12-20,Serie A,401874836,Bologna,261616,Juan Miranda,LM
+2026-12-20,Serie A,401874836,Bologna,291560,Nadir Zortea,RM
+2026-12-20,Serie A,401874836,Bologna,238407,Jens Odgaard,F
+2026-12-20,Serie A,401874836,Bologna,287790,Nicolò Cambiaghi,CF-L
+2026-12-20,Serie A,401874836,Bologna,355997,Samuel Mbangula,CF-R
+2026-12-20,Serie A,401875045,Genoa,205653,Justin Bijlow,G
+2026-12-20,Serie A,401875045,Genoa,364761,Alessandro Marcandalli,CD
+2026-12-20,Serie A,401875045,Genoa,259975,Johan Vásquez,CD-L
+2026-12-20,Serie A,401875045,Genoa,212476,Kingsley Ehizibue,CD-R
+2026-12-20,Serie A,401875045,Genoa,222446,Djibril Sow,CM-L
+2026-12-20,Serie A,401875045,Genoa,270884,Morten Frendrup,CM-R
+2026-12-20,Serie A,401875045,Genoa,306935,Mario Mitaj,LM
+2026-12-20,Serie A,401875045,Genoa,324256,Mikael Ellertsson,RM
+2026-12-20,Serie A,401875045,Genoa,275444,Milutin Osmajic,F
+2026-12-20,Serie A,401875045,Genoa,257058,Hamed Traoré,CF-L
+2026-12-20,Serie A,401875045,Genoa,261054,Junior Messias,CF-R
+2026-12-20,Serie A,401875045,Udinese,295476,Maduka Okoye,G
+2026-12-20,Serie A,401875045,Udinese,150081,Christian Kabasele,CD
+2026-12-20,Serie A,401875045,Udinese,261066,Oumar Solet,CD-L
+2026-12-20,Serie A,401875045,Udinese,384519,Matteo Palma,CD-R
+2026-12-20,Serie A,401875045,Udinese,270817,Jurgen Ekkelenkamp,CM-L
+2026-12-20,Serie A,401875045,Udinese,219725,Sandi Lovric,CM-R
+2026-12-20,Serie A,401875045,Udinese,237055,Jesper Karlström,AM
+2026-12-20,Serie A,401875045,Udinese,193919,Hassane Kamara,LM
+2026-12-20,Serie A,401875045,Udinese,342837,James Abankwah,RM
+2026-12-20,Serie A,401875045,Udinese,263508,Bayo Youssouf,CF-L
+2026-12-20,Serie A,401875045,Udinese,251388,Nicolò Zaniolo,CF-R
+2026-12-20,Serie A,401875118,Venezia,289560,Filip Stankovic,G
+2026-12-20,Serie A,401875118,Venezia,186457,Matías Moreno,CD
+2026-12-20,Serie A,401875118,Venezia,170663,Juan Jesus,CD-L
+2026-12-20,Serie A,401875118,Venezia,328300,Redouane Halhal,CD-R
+2026-12-20,Serie A,401875118,Venezia,366972,Matteo Dagasso,CM-L
+2026-12-20,Serie A,401875118,Venezia,221057,Toma Basic,CM-R
+2026-12-20,Serie A,401875118,Venezia,181192,Ridgeciano Haps,LM
+2026-12-20,Serie A,401875118,Venezia,346916,Antoine Hainaut,RM
+2026-12-20,Serie A,401875118,Venezia,288472,Akor Adams,F
+2026-12-20,Serie A,401875118,Venezia,263705,Gianluca Busio,CF-L
+2026-12-20,Serie A,401875118,Venezia,388285,Toni Fernández,CF-R
+2026-12-20,Serie A,401875118,Monza,250460,Demba Thiam,G
+2026-12-20,Serie A,401875118,Monza,364223,Jan Ziólkowski,CD
+2026-12-20,Serie A,401875118,Monza,301278,Andrea Carboni,CD-L
+2026-12-20,Serie A,401875118,Monza,390673,Eddy Kouadio,CD-R
+2026-12-20,Serie A,401875118,Monza,224455,Matteo Pessina,CM-L
+2026-12-20,Serie A,401875118,Monza,362776,Ebenezer Akinsanmiro,CM-R
+2026-12-20,Serie A,401875118,Monza,353013,Leonardo Colombo,AM
+2026-12-20,Serie A,401875118,Monza,259871,Ricardo Mangas,LM
+2026-12-20,Serie A,401875118,Monza,234951,Idrissa Touré,RM
+2026-12-20,Serie A,401875118,Monza,384482,Gustavo Varela,F
+2026-12-20,Serie A,401875118,Monza,355359,Jay Robinson,RCF
+2026-12-20,Premier League,401878738,Sunderland,301449,Robin Roefs,G
+2026-12-20,Premier League,401878738,Sunderland,191574,Luke O'Nien,CD
+2026-12-20,Premier League,401878738,Sunderland,214188,Nordi Mukiele,CD-L
+2026-12-20,Premier League,401878738,Sunderland,250543,Kevin Danso,CD-R
+2026-12-20,Premier League,401878738,Sunderland,410687,Jules Ahoka,SW
+2026-12-20,Premier League,401878738,Sunderland,324991,Habib Diarra,CM-L
+2026-12-20,Premier League,401878738,Sunderland,290207,Trai Hume,CM-R
+2026-12-20,Premier League,401878738,Sunderland,230081,Reinildo Mandava,LM
+2026-12-20,Premier League,401878738,Sunderland,166473,Thomas Meunier,RM
+2026-12-20,Premier League,401878738,Sunderland,318090,Nilson Angulo,CF-L
+2026-12-20,Premier League,401878738,Sunderland,387460,Tymur Tutierov,CF-R
+2026-12-20,Premier League,401878738,Crystal Palace,234172,Dean Henderson,G
+2026-12-20,Premier League,401878738,Crystal Palace,231718,Axel Disasi,CD
+2026-12-20,Premier League,401878738,Crystal Palace,197399,Jefferson Lerma,CD-L
+2026-12-20,Premier League,401878738,Crystal Palace,272585,Chris Richards,CD-R
+2026-12-20,Premier League,401878738,Crystal Palace,219362,Daichi Kamada,CM-L
+2026-12-20,Premier League,401878738,Crystal Palace,333419,Adam Wharton,CM-R
+2026-12-20,Premier League,401878738,Crystal Palace,225426,Ben Chilwell,LM
+2026-12-20,Premier League,401878738,Crystal Palace,276546,Óscar Mingueza,RM
+2026-12-20,Premier League,401878738,Crystal Palace,241187,Jean-Philippe Mateta,F
+2026-12-20,Premier League,401878738,Crystal Palace,297370,Yéremy Pino,CF-L
+2026-12-20,Premier League,401878738,Crystal Palace,315668,Darío Osorio,CF-R
+2026-12-20,Premier League,401878739,Brighton,291609,Bart Verbruggen,G
+2026-12-20,Premier League,401878739,Brighton,246771,Pascal Struijk,CD-L
+2026-12-20,Premier League,401878739,Brighton,364962,Luka Vuskovic,CD-R
+2026-12-20,Premier League,401878739,Brighton,216017,Olivier Boscagli,LB
+2026-12-20,Premier League,401878739,Brighton,238318,Ferdi Kadioglu,RB
+2026-12-20,Premier League,401878739,Brighton,328011,Jack Hinshelwood,AM
+2026-12-20,Premier League,401878739,Brighton,387489,Chema Andrés,LM
+2026-12-20,Premier League,401878739,Brighton,132659,Pascal Gross,RM
+2026-12-20,Premier League,401878739,Brighton,387655,Charalambos Kostoulas,F
+2026-12-20,Premier League,401878739,Brighton,301327,Maxim De Cuyper,AM-L
+2026-12-20,Premier League,401878739,Brighton,192278,Diego Gómez,AM-R
+2026-12-20,Premier League,401878739,Ipswich,168746,Christian Walton,G
+2026-12-20,Premier League,401878739,Ipswich,230963,Issa Diop,CD
+2026-12-20,Premier League,401878739,Ipswich,291174,Jacob Greaves,CD-L
+2026-12-20,Premier League,401878739,Ipswich,243440,Dara O'Shea,CD-R
+2026-12-20,Premier League,401878739,Ipswich,246825,Azor Matusiwa,CM-L
+2026-12-20,Premier League,401878739,Ipswich,256607,Florentino,CM-R
+2026-12-20,Premier League,401878739,Ipswich,283086,Leif Davis,LM
+2026-12-20,Premier League,401878739,Ipswich,336794,Abdoul Ouattara,RM
+2026-12-20,Premier League,401878739,Ipswich,261598,Zian Flemming,F
+2026-12-20,Premier League,401878739,Ipswich,20975,Julio Enciso,CF-L
+2026-12-20,Premier League,401878739,Ipswich,286347,Daizen Maeda,CF-R
+2026-12-20,Premier League,401879198,Nott'm Forest,179497,Matz Sels,G
+2026-12-20,Premier League,401879198,Nott'm Forest,238990,Nikola Milenkovic,CD
+2026-12-20,Premier League,401879198,Nott'm Forest,343964,Ousmane Diomande,CD-L
+2026-12-20,Premier League,401879198,Nott'm Forest,338876,Jair Cunha,CD-R
+2026-12-20,Premier League,401879198,Nott'm Forest,213718,Ibrahim Sangaré,CM-L
+2026-12-20,Premier League,401879198,Nott'm Forest,238886,Xaver Schlager,CM-R
+2026-12-20,Premier League,401879198,Nott'm Forest,303765,Luca Netz,LM
+2026-12-20,Premier League,401879198,Nott'm Forest,146679,Daniel Muñoz,RM
+2026-12-20,Premier League,401879198,Nott'm Forest,307114,Liam Delap,F
+2026-12-20,Premier League,401879198,Nott'm Forest,243396,Morgan Gibbs-White,CF-L
+2026-12-20,Premier League,401879198,Nott'm Forest,275842,Dan Ndoye,CF-R
+2026-12-20,Premier League,401879198,Everton,159443,Jordan Pickford,G
+2026-12-20,Premier League,401879198,Everton,286965,Jarrad Branthwaite,CD-L
+2026-12-20,Premier League,401879198,Everton,155226,James Tarkowski,CD-R
+2026-12-20,Premier League,401879198,Everton,262594,Vitaliy Mykolenko,LB
+2026-12-20,Premier League,401879198,Everton,311963,Merlin Röhl,RB
+2026-12-20,Premier League,401879198,Everton,252389,Kiernan Dewsbury-Hall,AM
+2026-12-20,Premier League,401879198,Everton,282978,Hayden Hackney,LM
+2026-12-20,Premier League,401879198,Everton,276220,James Garner,RM
+2026-12-20,Premier League,401879198,Everton,301166,Thierno Barry,F
+2026-12-20,Premier League,401879198,Everton,368864,Tyrique George,AM-L
+2026-12-20,Premier League,401879198,Everton,340640,Tyler Dibling,AM-R
+2026-12-20,Premier League,401879204,Arsenal,196176,David Raya,G
+2026-12-20,Premier League,401879204,Arsenal,236322,Gabriel Magalhães,CD-L
+2026-12-20,Premier League,401879204,Arsenal,231859,Ezri Konsa,CD-R
+2026-12-20,Premier League,401879204,Arsenal,292062,Piero Hincapié,LB
+2026-12-20,Premier League,401879204,Arsenal,241077,Ben White,RB
+2026-12-20,Premier League,401879204,Arsenal,203669,Martin Ødegaard,AM
+2026-12-20,Premier League,401879204,Arsenal,218522,Bruno Guimarães,LM
+2026-12-20,Premier League,401879204,Arsenal,238262,Declan Rice,RM
+2026-12-20,Premier League,401879204,Arsenal,231182,Kai Havertz,F
+2026-12-20,Premier League,401879204,Arsenal,303793,Christos Tzolis,AM-L
+2026-12-20,Premier League,401879204,Arsenal,293236,Noni Madueke,AM-R
+2026-12-20,Premier League,401879204,Man United,301425,Senne Lammens,G
+2026-12-20,Premier League,401879204,Man United,167127,Luke Shaw,CD-L
+2026-12-20,Premier League,401879204,Man United,157073,Harry Maguire,CD-R
+2026-12-20,Premier League,401879204,Man United,238902,Diogo Dalot,LB
+2026-12-20,Premier League,401879204,Man United,239350,Noussair Mazraoui,RB
+2026-12-20,Premier League,401879204,Man United,124091,Bruno Fernandes,AM
+2026-12-20,Premier League,401879204,Man United,314858,Andrey Santos,LM
+2026-12-20,Premier League,401879204,Man United,328466,Kobbie Mainoo,RM
+2026-12-20,Premier League,401879204,Man United,230945,Marcus Rashford,F
+2026-12-20,Premier League,401879204,Man United,231167,Mason Mount,AM-L
+2026-12-20,Premier League,401879204,Man United,271170,Bryan Mbeumo,AM-R
+2026-12-20,La Liga,401882759,Vallecano,207834,Emil Audero,G
+2026-12-20,La Liga,401882759,Vallecano,294228,Pathé Ciss,CD-L
+2026-12-20,La Liga,401882759,Vallecano,265996,Mujaid Sadick,CD-R
+2026-12-20,La Liga,401882759,Vallecano,277292,Adrià Pedrosa,LB
+2026-12-20,La Liga,401882759,Vallecano,287224,Andrei Ratiu,RB
+2026-12-20,La Liga,401882759,Vallecano,264217,Óscar Valentín,CM
+2026-12-20,La Liga,401882759,Vallecano,203711,Unai López,LM
+2026-12-20,La Liga,401882759,Vallecano,264197,Isi Palazón,RM
+2026-12-20,La Liga,401882759,Vallecano,276652,Sergio Camello,F
+2026-12-20,La Liga,401882759,Vallecano,125200,Álvaro García,LF
+2026-12-20,La Liga,401882759,Vallecano,260740,Jorge de Frutos,RF
+2026-12-20,La Liga,401882759,Malaga,240624,Alfonso Herrero,G
+2026-12-20,La Liga,401882759,Malaga,319783,Ángel Recio,CD-L
+2026-12-20,La Liga,401882759,Malaga,261199,Fernando Calero,CD-R
+2026-12-20,La Liga,401882759,Malaga,375796,Óscar González,LB
+2026-12-20,La Liga,401882759,Malaga,350947,Diego Murillo,RB
+2026-12-20,La Liga,401882759,Malaga,271151,Pablo Martínez,CM-L
+2026-12-20,La Liga,401882759,Malaga,357858,Rafa Rodríguez,CM-R
+2026-12-20,La Liga,401882759,Malaga,180444,Joaquín Muñoz,LM
+2026-12-20,La Liga,401882759,Malaga,297828,David Larrubia,RM
+2026-12-20,La Liga,401882759,Malaga,373542,Adrián Niño,CF-L
+2026-12-20,La Liga,401882759,Malaga,388602,Chupete,CF-R
+2026-12-20,La Liga,401882761,Getafe,196339,David Soria,G
+2026-12-20,La Liga,401882761,Getafe,300111,Zaid Romero,CD-L
+2026-12-20,La Liga,401882761,Getafe,181355,Djené,CD-R
+2026-12-20,La Liga,401882761,Getafe,173247,Johan Mojica,LB
+2026-12-20,La Liga,401882761,Getafe,168531,Dani Carvajal,RB
+2026-12-20,La Liga,401882761,Getafe,136673,Nemanja Gudelj,CM-L
+2026-12-20,La Liga,401882761,Getafe,359826,Sebastián Boselli,CM-R
+2026-12-20,La Liga,401882761,Getafe,357147,Mario Martín,LM
+2026-12-20,La Liga,401882761,Getafe,356080,Andrés García,RM
+2026-12-20,La Liga,401882761,Getafe,310259,Ivan Azón,CF-L
+2026-12-20,La Liga,401882761,Getafe,284854,Martín Satriano,CF-R
+2026-12-20,La Liga,401882761,Levante,141438,Mathew Ryan,G
+2026-12-20,La Liga,401882761,Levante,276841,Adrián de la Fuente,CD-L
+2026-12-20,La Liga,401882761,Levante,150451,Aïssa Mandi,CD-R
+2026-12-20,La Liga,401882761,Levante,317784,Jon Ander Olasagasti,DM
+2026-12-20,La Liga,401882761,Levante,3129043,Marc Santos Gavilán,LB
+2026-12-20,La Liga,401882761,Levante,409383,Nacho Pérez,RB
+2026-12-20,La Liga,401882761,Levante,334794,Enzo Bardeli,CM-L
+2026-12-20,La Liga,401882761,Levante,319114,Hugo Sotelo,CM-R
+2026-12-20,La Liga,401882761,Levante,311054,Iván Romero,LM
+2026-12-20,La Liga,401882761,Levante,267591,Roger Brugué,RM
+2026-12-20,La Liga,401882761,Levante,342136,Petar Ratkov,F
+2026-12-20,La Liga,401882763,La Coruna,300926,Leo Román,G
+2026-12-20,La Liga,401882763,La Coruna,259915,Miguel Loureiro,CD-L
+2026-12-20,La Liga,401882763,La Coruna,321112,Lucas Noubi,CD-R
+2026-12-20,La Liga,401882763,La Coruna,275924,Giacomo Quagliata,LB
+2026-12-20,La Liga,401882763,La Coruna,308006,Adrià Altimira,RB
+2026-12-20,La Liga,401882763,La Coruna,356639,Lorenzo Amatucci,CM-L
+2026-12-20,La Liga,401882763,La Coruna,297353,Mario Soriano Carreno,CM-R
+2026-12-20,La Liga,401882763,La Coruna,331742,Diego Villares,LM
+2026-12-20,La Liga,401882763,La Coruna,375390,David Mella,RM
+2026-12-20,La Liga,401882763,La Coruna,414299,Bil Nsongo,CF-L
+2026-12-20,La Liga,401882763,La Coruna,122260,Pierre-Emerick Aubameyang,CF-R
+2026-12-20,La Liga,401882763,Real Madrid,134283,Thibaut Courtois,G
+2026-12-20,La Liga,401882763,Real Madrid,169438,Antonio Rüdiger,CD-L
+2026-12-20,La Liga,401882763,Real Madrid,251634,Ibrahima Konaté,CD-R
+2026-12-20,La Liga,401882763,Real Madrid,259910,Marc Cucurella,LB
+2026-12-20,La Liga,401882763,Real Madrid,235818,Federico Valverde,RB
+2026-12-20,La Liga,401882763,Real Madrid,291281,Jude Bellingham,AM
+2026-12-20,La Liga,401882763,Real Madrid,265919,Aurélien Tchouaméni,LM
+2026-12-20,La Liga,401882763,Real Madrid,285150,Eduardo Camavinga,RM
+2026-12-20,La Liga,401882763,Real Madrid,231388,Kylian Mbappé,F
+2026-12-20,La Liga,401882763,Real Madrid,402479,Yan Diomande,AM-L
+2026-12-20,La Liga,401882763,Real Madrid,310452,Arda Güler,AM-R
+2026-12-20,La Liga,401882764,Celta,144720,Andrei Radu,G
+2026-12-20,La Liga,401882764,Celta,195790,Carl Starfelt,CD
+2026-12-20,La Liga,401882764,Celta,384643,Yoel Lago,CD-L
+2026-12-20,La Liga,401882764,Celta,376147,Javi Rodríguez,CD-R
+2026-12-20,La Liga,401882764,Celta,297829,Ilaix Moriba,CM-L
+2026-12-20,La Liga,401882764,Celta,414293,Hugo Burcio,CM-R
+2026-12-20,La Liga,401882764,Celta,298343,Sergio Carreira,LM
+2026-12-20,La Liga,401882764,Celta,331586,Javi Rueda,RM
+2026-12-20,La Liga,401882764,Celta,138448,Pablo Durán,F
+2026-12-20,La Liga,401882764,Celta,415036,Ángel Arcos,CF-L
+2026-12-20,La Liga,401882764,Celta,188391,Hugo Álvarez,CF-R
+2026-12-20,La Liga,401882764,Ath Madrid,149622,Jan Oblak,G
+2026-12-20,La Liga,401882764,Ath Madrid,257786,Dávid Hancko,CD-L
+2026-12-20,La Liga,401882764,Ath Madrid,96970,Cristian Romero,CD-R
+2026-12-20,La Liga,401882764,Ath Madrid,166396,Alejandro Grimaldo,LB
+2026-12-20,La Liga,401882764,Ath Madrid,206474,Marcos Llorente,RB
+2026-12-20,La Liga,401882764,Ath Madrid,290802,Johnny Cardoso,CM-L
+2026-12-20,La Liga,401882764,Ath Madrid,336634,Pablo Barrios,CM-R
+2026-12-20,La Liga,401882764,Ath Madrid,140791,Koke,AM
+2026-12-20,La Liga,401882764,Ath Madrid,328289,Arnau Ortiz,LM
+2026-12-20,La Liga,401882764,Ath Madrid,323838,Giuliano Simeone,RM
+2026-12-20,La Liga,401882764,Ath Madrid,274197,Lee Kang-In,F
+2026-12-20,La Liga,401882766,Alaves,150374,Adrián Rodríguez,G
+2026-12-20,La Liga,401882766,Alaves,149306,Ville Koski,CD
+2026-12-20,La Liga,401882766,Alaves,176312,Jonny,CD-L
+2026-12-20,La Liga,401882766,Alaves,262491,Nahuel Tenaglia,CD-R
+2026-12-20,La Liga,401882766,Alaves,163068,Denis Suárez,CM-L
+2026-12-20,La Liga,401882766,Alaves,106326,Pablo Ibáñez,CM-R
+2026-12-20,La Liga,401882766,Alaves,265997,Antonio Blanco,AM
+2026-12-20,La Liga,401882766,Alaves,345991,Abde Rebbach,LM
+2026-12-20,La Liga,401882766,Alaves,374621,Ángel Pérez,RM
+2026-12-20,La Liga,401882766,Alaves,207236,Lucas Boyé,CF-L
+2026-12-20,La Liga,401882766,Alaves,181757,Toni Martínez,CF-R
+2026-12-20,La Liga,401882766,Elche,173749,Matías Dituro,G
+2026-12-20,La Liga,401882766,Elche,167297,Pedro Bigas,CD-L
+2026-12-20,La Liga,401882766,Elche,265995,Víctor Chust,CD-R
+2026-12-20,La Liga,401882766,Elche,323286,Roy Revivo,LB
+2026-12-20,La Liga,401882766,Elche,371608,Buba Sangaré,RB
+2026-12-20,La Liga,401882766,Elche,301406,Marc Aguado,CM
+2026-12-20,La Liga,401882766,Elche,340677,Martim Neto,LM
+2026-12-20,La Liga,401882766,Elche,421310,Javier Morcillo,RM
+2026-12-20,La Liga,401882766,Elche,301684,Fer Niño,F
+2026-12-20,La Liga,401882766,Elche,297358,Germán Valera,LF
+2026-12-20,La Liga,401882766,Elche,259916,José Antonio Morente,RF
+2026-12-20,Bundesliga,401884693,Schalke 04,165764,Loris Karius,G
+2026-12-20,Bundesliga,401884693,Schalke 04,220538,Nikola Katic,CD
+2026-12-20,Bundesliga,401884693,Schalke 04,246560,Hasan Kurucay,CD-L
+2026-12-20,Bundesliga,401884693,Schalke 04,403400,Mert Can Ayhan,CD-R
+2026-12-20,Bundesliga,401884693,Schalke 04,297565,Satoshi Tanaka,CM-L
+2026-12-20,Bundesliga,401884693,Schalke 04,318343,Soufian El-Faouzi,CM-R
+2026-12-20,Bundesliga,401884693,Schalke 04,262862,Dejan Ljubicic,LM
+2026-12-20,Bundesliga,401884693,Schalke 04,326766,Adrian Gantenbein,RM
+2026-12-20,Bundesliga,401884693,Schalke 04,40791,Moussa Sylla,F
+2026-12-20,Bundesliga,401884693,Schalke 04,237224,Hwang Hee-Chan,CF-L
+2026-12-20,Bundesliga,401884693,Schalke 04,188057,Kenan Karaman,CF-R
+2026-12-20,Bundesliga,401884693,M'gladbach,149297,Daniel Batz,G
+2026-12-20,Bundesliga,401884693,M'gladbach,238033,Kou Itakura,CD
+2026-12-20,Bundesliga,401884693,M'gladbach,323061,Fabio Chiarodia,CD-L
+2026-12-20,Bundesliga,401884693,M'gladbach,206863,Kevin Diks,CD-R
+2026-12-20,Bundesliga,401884693,M'gladbach,238527,Florian Neuhaus,CM-L
+2026-12-20,Bundesliga,401884693,M'gladbach,341707,Zento Uno,CM-R
+2026-12-20,Bundesliga,401884693,M'gladbach,304793,Jens Castrop,LM
+2026-12-20,Bundesliga,401884693,M'gladbach,272135,Joe Scally,RM
+2026-12-20,Bundesliga,401884693,M'gladbach,185906,Tim Kleindienst,F
+2026-12-20,Bundesliga,401884693,M'gladbach,408539,Wael Mohya,CF-L
+2026-12-20,Bundesliga,401884693,M'gladbach,196029,Franck Honorat,CF-R
+2026-12-20,Bundesliga,401884694,Union Berlin,165424,Frederik Ronnow,G
+2026-12-20,Bundesliga,401884694,Union Berlin,330455,Leopold Querfeld,CD
+2026-12-20,Bundesliga,401884694,Union Berlin,202642,Marvin Friedrich,CD-L
+2026-12-20,Bundesliga,401884694,Union Berlin,314184,Zeno Van Den Bosch,CD-R
+2026-12-20,Bundesliga,401884694,Union Berlin,349922,Aljoscha Kemlein,CM-L
+2026-12-20,Bundesliga,401884694,Union Berlin,276323,Jeong Woo-Yeong,CM-R
+2026-12-20,Bundesliga,401884694,Union Berlin,245623,Michel Aebischer,AM
+2026-12-20,Bundesliga,401884694,Union Berlin,324269,Tom Rothe,LM
+2026-12-20,Bundesliga,401884694,Union Berlin,146485,Christopher Trimmel,RM
+2026-12-20,Bundesliga,401884694,Union Berlin,242439,Emmanuel Latte Lath,CF-L
+2026-12-20,Bundesliga,401884694,Union Berlin,341441,Andrej Ilić,CF-R
+2026-12-20,Bundesliga,401884694,Hoffenheim,138213,Oliver Baumann,G
+2026-12-20,Bundesliga,401884694,Hoffenheim,322510,Robin Hranác,CD
+2026-12-20,Bundesliga,401884694,Hoffenheim,238025,Koki Machida,CD-L
+2026-12-20,Bundesliga,401884694,Hoffenheim,191209,Vladimír Coufal,CD-R
+2026-12-20,Bundesliga,401884694,Hoffenheim,362590,Leon Avdullahu,SW
+2026-12-20,Bundesliga,401884694,Hoffenheim,359744,Mats Rots,CM-L
+2026-12-20,Bundesliga,401884694,Hoffenheim,336355,Bambasé Conté,CM-R
+2026-12-20,Bundesliga,401884694,Hoffenheim,300095,Patrick Wimmer,LM
+2026-12-20,Bundesliga,401884694,Hoffenheim,338854,Adam Daghim,RM
+2026-12-20,Bundesliga,401884694,Hoffenheim,331057,Fisnik Asllani,CF-L
+2026-12-20,Bundesliga,401884694,Hoffenheim,292169,Adam Hlozek,CF-R
+2026-12-20,Bundesliga,401884697,Freiburg,338852,Mio Backhaus,G
+2026-12-20,Bundesliga,401884697,Freiburg,219316,Philipp Lienhart,CD-L
+2026-12-20,Bundesliga,401884697,Freiburg,170209,Matthias Ginter,CD-R
+2026-12-20,Bundesliga,401884697,Freiburg,364596,Philipp Treu,LB
+2026-12-20,Bundesliga,401884697,Freiburg,171701,Lukas Kübler,RB
+2026-12-20,Bundesliga,401884697,Freiburg,303031,Yuito Suzuki,AM
+2026-12-20,Bundesliga,401884697,Freiburg,337079,Yannick Engelhardt,LM
+2026-12-20,Bundesliga,401884697,Freiburg,214203,Maximilian Eggestein,RM
+2026-12-20,Bundesliga,401884697,Freiburg,238525,Lucas Höler,F
+2026-12-20,Bundesliga,401884697,Freiburg,179571,Vincenzo Grifo,AM-L
+2026-12-20,Bundesliga,401884697,Freiburg,231190,Niklas Beste,AM-R
+2026-12-20,Bundesliga,401884697,Stuttgart,362585,Dennis Seimen,G
+2026-12-20,Bundesliga,401884697,Stuttgart,332574,Luca Jaquez,CD-L
+2026-12-20,Bundesliga,401884697,Stuttgart,372026,Finn Jeltsch,CD-R
+2026-12-20,Bundesliga,401884697,Stuttgart,216225,Maximilian Mittelstädt,LB
+2026-12-20,Bundesliga,401884697,Stuttgart,308461,Lorenz Assignon,RB
+2026-12-20,Bundesliga,401884697,Stuttgart,336595,Bilal El Khannouss,AM
+2026-12-20,Bundesliga,401884697,Stuttgart,290232,Angelo Stiller,LM
+2026-12-20,Bundesliga,401884697,Stuttgart,241742,Atakan Karazor,RM
+2026-12-20,Bundesliga,401884697,Stuttgart,269136,Ermedin Demirovic,F
+2026-12-20,Bundesliga,401884697,Stuttgart,268951,Chris Führich,AM-L
+2026-12-20,Bundesliga,401884697,Stuttgart,304019,Tiago Tomás,AM-R
