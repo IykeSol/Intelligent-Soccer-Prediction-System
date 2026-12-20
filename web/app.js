@@ -447,9 +447,9 @@ function renderSlips() {
   const day = days.find((x) => x.date === S.slipDay) || days[0];
   const dayName = (x) => x === today ? "Today" : x === tomorrow ? "Tomorrow"
     : new Date(x + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-  const when = new Date(d.generated_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = new Date(day.built_at || d.generated_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const style = day.styles.find((x) => x.key === S.slipStyle) || day.styles[0];
-  $("#slips").innerHTML = `<div class="info">🎟️ Each slip is the combination of <b>one day's games</b> with the highest chance of all winning for that total odds. Chances use the model + bookmaker odds (the most accurate version in testing). Built ${esc(when)} from ${day.matches} matches on this day.</div>
+  $("#slips").innerHTML = `<div class="info">🎟️ Each slip is the combination of <b>one day's games</b> with the highest chance of all winning for that total odds. Chances use the model + bookmaker odds (the most accurate version in testing). ${day.date === today && lagosDay(Date.parse(day.built_at || d.generated_at)) === today ? "🔒 Today's slips are locked, so they won't change after you bet. " : ""}Built ${esc(when)} from ${day.matches} matches on this day.</div>
     ${days[0].date !== today ? `<div class="note" style="margin-top:10px">No more games with odds today, so this shows the next match day.</div>` : ""}
     <div class="chips" id="slipDays">${days.map((x) => `<button class="chip ${x === day ? "on" : ""}" data-d="${x.date}">${esc(dayName(x.date))} (${x.matches})</button>`).join("")}</div>
     <div class="chips" id="slipChips">${day.styles.map((x) => `<button class="chip ${x.key === style.key ? "on" : ""}" data-k="${x.key}">${esc(x.name)}</button>`).join("")}</div>
@@ -459,6 +459,61 @@ function renderSlips() {
     <div class="warn">Be honest with yourself: more odds = much lower chance. Every extra selection also adds the bookmaker's margin, so accumulators lose more on average than single bets. * = estimated from the 1X2 prices; check your bookmaker's real price. Odds move, so check them before you bet, and stake only what you can afford to lose.</div>`;
   $("#slipDays").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.slipDay = b.dataset.d; renderSlips(); }));
   $("#slipChips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.slipStyle = b.dataset.k; renderSlips(); }));
+}
+
+// ---------- RESULTS (track record) ----------
+async function initResults() {
+  try { S.record = await getJSON("/data/record.json"); } catch { $("#results").innerHTML = `<div class="card empty">Results not available.</div>`; return; }
+  renderResults();
+}
+
+// Did a selection win, given the final score? (mirrors track.won)
+function betWon(m, [h, a]) {
+  if (m.length === 1) return { H: h > a, D: h === a, A: h < a }[m];
+  if (["1X", "X2", "12"].includes(m)) return { "1X": h >= a, X2: h <= a, 12: h !== a }[m];
+  if ("OU".includes(m[0])) return (h + a > +m.slice(1) / 10) === (m[0] === "O");
+  return (m[0] === "H" ? h - a : a - h) + +m.slice(1) > 0;
+}
+
+function renderResults() {
+  const R = S.record, s = R.summary, a = s.all;
+  const dayName = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  if (!R.matches.length && !a) { $("#results").innerHTML = `<div class="card empty">No results yet.</div>`; return; }
+  const kpi = (k, hit, n, c) => `<div class="kpi"><div class="k">${k}</div><div class="v">${pct(hit / n)}</div><div class="c">${hit} of ${n}${c ? ` · ${c}` : ""}</div></div>`;
+  const profit = (back, n) => `${back >= n ? "+" : "−"}${Math.abs(Math.round((back - n) * 100)).toLocaleString()}`;
+  const days = [...new Set(R.matches.map((m) => m.day))];
+  const day = days.includes(S.resDay) ? S.resDay : days.find((d) => R.matches.some((m) => m.day === d && Array.isArray(m.res))) || days[0];
+  const ms = R.matches.filter((m) => m.day === day).sort((x, y) => y.conf - x.conf);
+  const done = ms.filter((m) => Array.isArray(m.res)), mark = (ok) => `<span class="mk ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"}</span>`;
+  const name = (m, k) => ({ H: `${m.home} to win`, D: "Draw", A: `${m.away} to win`, "1X": `${m.home} or draw`, X2: `${m.away} or draw` }[k]);
+  const row = (m) => {
+    const r = Array.isArray(m.res) ? m.res : null, M = (k) => (r ? mark(betWon(k, r)) : "");
+    return `<div class="rs ${r ? (betWon(m.pick, r) ? "ok" : "no") : ""}"><div class="rs-top"><b>${esc(m.home)} v ${esc(m.away)}</b><span class="rs-sc">${r ? `${r[0]}-${r[1]}` : m.res === "void" ? "void" : "waiting"}</span></div>
+      <div class="note">${compMeta(m.comp)?.icon || "⚽"} ${esc(m.comp)}</div>
+      <div class="rs-picks"><span>${M(m.pick)}${esc(name(m, m.pick))} <small>${pct(m.conf)}${m.odds ? ` @${m.odds.toFixed(2)}` : ""}</small></span>
+        ${m.safe !== m.pick ? `<span>${M(m.safe)}${esc(name(m, m.safe))} <small>${pct(m.safe_p)}</small></span>` : ""}
+        <span>${M(m.over >= 0.5 ? "O25" : "U25")}${m.over >= 0.5 ? "Over" : "Under"} 2.5 <small>${pct(Math.max(m.over, 1 - m.over))}</small></span></div></div>`;
+  };
+  const daySlips = R.slips.find((x) => x.day === day);
+  $("#results").innerHTML = `<div class="info">📒 Every prediction is saved before kick-off and marked afterwards, good or bad. It can't be changed once a game starts. Started ${esc(dayName(s.since))}.</div>
+    ${a ? `<div class="card" style="margin-top:12px"><h3>All predictions so far</h3><div class="kpis">
+      ${kpi("Home / draw / away", a.hits, a.n, `model expected ${Math.round(a.expected)}`)}
+      ${kpi("Safest pick", a.safe, a.n, `expected ${Math.round(a.safe_expected)}`)}
+      ${kpi("Over / under 2.5", a.goals, a.n)}
+      ${kpi("Both teams score", a.btts, a.n)}
+      ${kpi("Exact score", a.score, a.n)}
+      ${a.priced ? `<div class="kpi"><div class="k">100 on every result pick</div><div class="v ${a.back >= a.priced ? "" : "neg-t"}">${profit(a.back, a.priced)}</div><div class="c">${a.priced} bets · profit or loss</div></div>` : ""}</div>
+      ${a.n < 300 ? `<div class="note" style="margin-top:12px">Only ${a.n} games so far, so luck still plays a big part. It takes a few hundred before these numbers mean much.</div>` : ""}</div>
+    <div class="card" style="margin-top:12px"><h3>By confidence</h3>${s.bands.map((b) => `<div class="band ${b.hits / b.n >= 0.65 ? "hi" : ""}"><span>${b.name}</span><div class="track"><i style="width:${(b.hits / b.n) * 100}%"></i></div><b>${b.hits}/${b.n}</b></div>`).join("")}
+      <h3 style="margin-top:18px">By competition</h3>${s.comps.map((b) => `<div class="band comp"><span>${esc(b.name)}</span><div class="track"><i style="width:${(b.hits / b.n) * 100}%"></i></div><b>${b.hits}/${b.n}</b></div>`).join("")}</div>` : ""}
+    ${s.slips.length ? `<div class="card" style="margin-top:12px"><h3>Slips so far</h3>${s.slips.map((x) => `<div class="band comp"><span>${x.target} odds</span><div class="note">won ${x.won} of ${x.n} · expected about ${x.expected.toFixed(1)}</div><b>${profit(x.back, x.n)}</b></div>`).join("")}<div class="note">Profit or loss from staking 100 on each slip.</div></div>` : ""}
+    <div class="chips" id="resDays" style="margin-top:16px">${days.map((d) => `<button class="chip ${d === day ? "on" : ""}" data-d="${d}">${esc(dayName(d))}</button>`).join("")}</div>
+    ${done.length ? `<div class="note" style="margin:8px 2px">${done.filter((m) => betWon(m.pick, m.res)).length} of ${done.length} result picks right${ms.length > done.length ? ` · ${ms.length - done.length} waiting` : ""}</div>` : `<div class="note" style="margin:8px 2px">Results are filled in by the next nightly update.</div>`}
+    ${daySlips ? `<details class="card rs-slips"><summary>🎟️ That day's slips: ${daySlips.slips.filter((x) => x.status === "won").length} won, ${daySlips.slips.filter((x) => x.status === "lost").length} lost, ${daySlips.slips.filter((x) => x.status === "pending").length} waiting</summary>
+      ${daySlips.slips.map((x) => `<div class="rs ${x.status === "won" ? "ok" : x.status === "lost" ? "no" : ""}"><div class="rs-top"><b>${esc(x.name)} · ${x.target} odds</b><span class="rs-sc">${x.status === "pending" ? "waiting" : x.status}</span></div>
+        <div class="rs-picks">${x.legs.map((l) => `<span>${l.won === true || l.won === false ? mark(l.won) : ""}${esc(l.pick)} <small>${esc(l.home)} v ${esc(l.away)} @${l.odds.toFixed(2)}</small></span>`).join("")}</div></div>`).join("")}</details>` : ""}
+    ${ms.map(row).join("")}`;
+  $("#resDays").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { const y = scrollY; S.resDay = b.dataset.d; renderResults(); scrollTo(0, y); }));
 }
 
 // ---------- ACCURACY ----------
@@ -511,6 +566,7 @@ function initTabs() {
   }
   renderAccuracy();
   initSlips();
+  initResults();
   await initPredict();
   initFixtures().catch(() => ($("#fxList").innerHTML = `<div class="card empty">Fixtures unavailable.</div>`));
 })();

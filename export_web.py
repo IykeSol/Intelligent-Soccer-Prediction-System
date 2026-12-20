@@ -29,6 +29,7 @@ from football_core import (BIG5, EUROPE_COMPS, LINEUP_CENTER, LINEUP_HISTORY, LI
                            score_matrix)
 from lineups import LINEUP_COMPS, RAW_FILE, load_name_map
 from odds_feed import upcoming_with_odds
+import track
 from slips import build_slips, leg_probabilities
 
 OUT = os.path.join("web", "data")
@@ -399,9 +400,14 @@ def main():
     fx = fixtures(state, lin)
     with open(os.path.join(OUT, "fixtures.json"), "w", encoding="utf-8") as f:
         json.dump(fx, f, separators=(",", ":"), ensure_ascii=False)
-    sl = slips_for(fx)
+    now, old = pd.Timestamp.now(tz="UTC"), None
+    if os.path.exists(os.path.join(OUT, "slips.json")):
+        with open(os.path.join(OUT, "slips.json"), encoding="utf-8") as f:
+            old = json.load(f)
+    sl = track.lock_today(slips_for(fx), old, now)     # today's slips stay as first published today
     with open(os.path.join(OUT, "slips.json"), "w", encoding="utf-8") as f:
         json.dump(sl, f, separators=(",", ":"), ensure_ascii=False)
+    tr = track.update(fx, sl, state.df, now)["summary"]
     with open(os.path.join("web", "selftest.json"), "w", encoding="utf-8") as f:
         json.dump(selftest(state, lin, comps_out, fx), f)
 
@@ -414,6 +420,9 @@ def main():
             print(f"      {st['name']}: " + " | ".join(
                 f"{x['target']}: {len(x['legs'])} legs {x['chance']:.1%}" if x["legs"] else f"{x['target']}: none"
                 for x in st["slips"]))
+    if tr["all"]:
+        print(f"📒 Track record: {tr['all']['hits']}/{tr['all']['n']} results right (model expected {tr['all']['expected']}), "
+              f"{tr['pending']} waiting for a result")
     print(f"💾 Website data written to {OUT}/  (now run: node web/test-model.mjs)")
 
 

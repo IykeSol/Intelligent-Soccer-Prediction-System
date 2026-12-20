@@ -96,7 +96,7 @@ jobs:
         run: |
           git config user.name "predictor-bot"
           git config user.email "predictor-bot@users.noreply.github.com"
-          git add matches.csv lineups.csv player_stats.csv upcoming_europe.csv team_names.json model_bundle.joblib model_report.json web/data web/selftest.json
+          git add track_record.json matches.csv lineups.csv player_stats.csv upcoming_europe.csv team_names.json model_bundle.joblib model_report.json web/data web/selftest.json
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
           git commit -m "Daily data update $(date -u +%Y-%m-%d)"
           git pull --rebase origin main   # in case code was pushed while this ran

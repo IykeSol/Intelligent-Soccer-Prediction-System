@@ -40,6 +40,11 @@ Run both after each matchday (e.g. Monday and Thursday). `football_core.py` hold
 * The GitHub workflow has several slots through the night (GitHub can start scheduled jobs hours late); a slot
   that comes within 3 hours of another update skips itself.
 
+### 📒 Track record
+* `track.py` saves every published prediction before kick-off (`track_record.json`) and marks it once the result
+  is in; nothing but the result changes after kick-off. The site's **Results** tab shows all of it, good or bad.
+* Each day's slips are locked the first time they are built on that day, so they still match a bet placed earlier.
+
 ### 📈 Model + bookmaker odds, and slips
 * When bookmaker odds are known, a small extra layer (`train_model.py`, "market layer") combines the model
   with the odds. Tested on 2025-27 matches it never saw: **53.6%** correct vs 52.7% for the model alone and

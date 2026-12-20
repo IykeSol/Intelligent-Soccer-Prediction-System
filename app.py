@@ -1,4 +1,5 @@
 import io
+import json
 import os
 
 import joblib
@@ -125,7 +126,12 @@ def _build_slips(slot, model_mtime):
     # raise, so this empty result is not cached for 30 minutes
     if not out["matches_considered"]:
         raise RuntimeError("no upcoming odds")
-    return out
+    old = None
+    if os.path.exists("web/data/slips.json"):
+        with open("web/data/slips.json", encoding="utf-8") as fh:
+            old = json.load(fh)
+    from track import lock_today
+    return lock_today(out, old, pd.Timestamp.now(tz="UTC"))   # today's slips: same locked ones as the website
 
 
 def load_slips(slot):
@@ -274,8 +280,8 @@ st.markdown("### ⚽ Advanced Football Predictor Pro")
 st.caption(f"Data up to **{state.df['date'].max():%d %b %Y}** · {len(state.df):,} matches · "
            f"model trained {report['trained_at'][:10]}")
 
-tab_match, tab_fixtures, tab_slips, tab_model = st.tabs(["🔮 Predict a match", "📅 Upcoming fixtures", "🎟️ Slips",
-                                                         "📈 Model accuracy"])
+tab_match, tab_fixtures, tab_slips, tab_results, tab_model = st.tabs(
+    ["🔮 Predict a match", "📅 Upcoming fixtures", "🎟️ Slips", "📒 Results", "📈 Model accuracy"])
 
 with tab_match:
     present = set(state.df["league"].unique())
@@ -523,6 +529,33 @@ with tab_slips:
         st.warning("More odds = much lower chance. Every extra selection adds the bookmaker's margin, so accumulators "
                    "lose more on average than single bets. * = estimated from the 1X2 prices. "
                    "Check odds with your bookmaker and stake only what you can afford to lose.")
+
+with tab_results:
+    if not os.path.exists("web/data/record.json"):
+        st.info("No results yet.")
+    else:
+        from track import won
+        with open("web/data/record.json", encoding="utf-8") as fh:
+            record = json.load(fh)
+        a = record["summary"]["all"]
+        st.info("📒 Every prediction is saved before kick-off and marked afterwards, good or bad. "
+                f"It can't be changed once a game starts. Started {record['summary']['since']}.")
+        if a:
+            cols = st.columns(4)
+            cols[0].metric("Home / draw / away", f"{a['hits'] / a['n']:.0%}", f"{a['hits']} of {a['n']}", delta_color="off")
+            cols[1].metric("Safest pick", f"{a['safe'] / a['n']:.0%}", f"{a['safe']} of {a['n']}", delta_color="off")
+            cols[2].metric("Over / under 2.5", f"{a['goals'] / a['n']:.0%}", f"{a['goals']} of {a['n']}", delta_color="off")
+            cols[3].metric("100 on every result pick", f"{100 * (a['back'] - a['priced']):+,.0f}", "profit or loss", delta_color="off")
+            if a["n"] < 300:
+                st.caption(f"Only {a['n']} games so far, so luck still plays a big part.")
+            st.dataframe(pd.DataFrame([{"Confidence": b["name"], "Right": b["hits"], "Games": b["n"], "Model expected": b["expected"]}
+                                       for b in record["summary"]["bands"]]), hide_index=True, width="stretch")
+        st.dataframe(pd.DataFrame([{
+            "Day": m["day"], "Match": f"{m['home']} v {m['away']}", "Competition": m["comp"],
+            "Prediction": {"H": f"{m['home']} to win", "D": "Draw", "A": f"{m['away']} to win"}[m["pick"]],
+            "Chance": f"{m['conf']:.0%}", "Score": f"{m['res'][0]}-{m['res'][1]}" if isinstance(m.get("res"), list) else m.get("res", "waiting"),
+            "": ("✅" if won(m["pick"], *m["res"]) else "❌") if isinstance(m.get("res"), list) else ""}
+            for m in record["matches"]]), hide_index=True, width="stretch")
 
 with tab_model:
     st.markdown("Tested on **2025-26 and 2026-27** matches the model never saw during training.")
