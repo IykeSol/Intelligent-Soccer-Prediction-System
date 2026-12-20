@@ -1,21 +1,31 @@
 # ⚽ Intelligent Soccer Prediction System
 
-An advanced football match prediction system that leverages a multi-layered analytical approach. This application combines a sophisticated point-based rule engine with a custom-trained machine learning model to generate quantitative predictions, which are then synthesized and given a final qualitative verdict by Google's Gemini API.
-
+Football match predictions for 22 competitions: home / draw / away chances, goals markets, likely scores, daily slips and a public track record. Predictions come from a statistical model trained on 60,000+ matches, blended with bookmaker odds when they are known. Google Gemini only writes the explanation.
 
 ### 🚀 Live
 
-**(https://intelligent-soccer-prediction-system.streamlit.app/)** 
+* Website: https://soccer-predictor-sandy.vercel.app
+* Streamlit app: https://intelligent-soccer-prediction-system.streamlit.app
 
+### ✨ Key features
 
-### ✨ Key Features
+* **Results model:** logistic regression on Elo ratings, recent form, xG, shots, head-to-head and line-ups
+* **Goals model:** Poisson regression with a score grid (over/under, both teams to score, correct score)
+* **Bookmaker odds layer:** tested on seasons the model never saw, kept only because it was more accurate
+* **Slips:** one day's games, locked once published
+* **Track record:** every prediction is saved before kick-off and marked afterwards, good or bad
+* **Updates itself** every night with GitHub Actions
 
-*   **Dual Prediction Engines:** The system doesn't rely on a single method. It uses:
-    **A Machine Learning Model:** A `RandomForestClassifier` trained on years of historical league data to identify complex statistical patterns.
-*   **AI Expert Verdict:** Utilizes the **Google Gemini API** to provide a final, human-like analysis that considers the predictions of both engines, detailed recent form (scorelines), and historical head-to-head context.
-*   **Multi-League Support:** Fully functional for the English Premier League, Spanish La Liga, and German Bundesliga.
-*   **Historical Head-to-Head Analysis:** Leverages a comprehensive historical dataset to analyze past meetings between teams, providing crucial context for the AI verdict.
-*   **Interactive Web Interface:** Built with Streamlit for a clean, user-friendly, and responsive experience.
+### 🗂️ Files
+
+| File | What it does |
+|---|---|
+| `update_data.py`, `europe_data.py`, `lineups.py`, `odds_feed.py` | download results, line-ups, player stats and odds |
+| `football_core.py`, `train_model.py` | features, ratings and training |
+| `slips.py`, `track.py`, `export_web.py` | slips, track record, data for the website |
+| `app.py` | Streamlit app |
+| `web/` | Vercel website |
+| `all_big5_leagues_data.xlsx` | FBref xG for 2020-25, still used by `update_data.py` |
 
 ### 🔄 Keeping it up to date
 
@@ -31,7 +41,7 @@ python train_model.py      # retrain + honest backtest     -> model_bundle.jobli
 streamlit run app.py
 ```
 
-Run both after each matchday (e.g. Monday and Thursday). `football_core.py` holds the feature engine that training and the app share.
+GitHub Actions runs these every night, so there is no need to run them by hand. `football_core.py` holds the feature engine that training and the app share.
 
 
 ### ⏱️ Fresh results

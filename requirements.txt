@@ -6,4 +6,3 @@ scipy
 scikit-learn
 joblib
 openpyxl
-google-generativeai
