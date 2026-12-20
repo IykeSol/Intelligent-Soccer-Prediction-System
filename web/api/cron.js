@@ -12,7 +12,8 @@ const FRESH_HOURS = 3;     // the data is that recent already: nothing to do
 export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "no-store");
-  const say = (code, body) => { res.statusCode = code; res.end(JSON.stringify(body)); };
+  // one log line per call (Vercel -> Logs), never the secrets
+  const say = (code, body) => { console.log(`cron ${code} ${JSON.stringify(body)}`); res.statusCode = code; res.end(JSON.stringify(body)); };
   const secret = process.env.CRON_SECRET, token = process.env.GH_DISPATCH_TOKEN;
   if (!secret || !token) return say(503, { ok: false, error: "not set up: add CRON_SECRET and GH_DISPATCH_TOKEN in Vercel" });
   if (req.headers.authorization !== `Bearer ${secret}`) return say(401, { ok: false, error: "unauthorized" });
