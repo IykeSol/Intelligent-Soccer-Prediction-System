@@ -394,7 +394,8 @@ async function runAI(ctx) {
   try {
     const r = await fetch("/api/analyze", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ home: ctx.home, away: ctx.away, competition: ctx.comp.name, H: p.H, D: p.D, A: p.A,
+      body: JSON.stringify({ home: ctx.home, away: ctx.away, competition: ctx.comp.name,
+        slug: compMeta(ctx.comp.name)?.lineups, homeId: ctx.comp.info[ctx.home].espn, awayId: ctx.comp.info[ctx.away].espn, H: p.H, D: p.D, A: p.A,
         lamH: p.lamH, lamA: p.lamA, over25: p.goals["over_2.5"], btts: p.goals.btts,
         homeLog: logText(ctx.comp.info[ctx.home].recent), awayLog: logText(ctx.comp.info[ctx.away].recent),
         h2hLog: h2h, final: finalText, oddsNote: p.withOdds ? "The percentages above already include bookmaker odds." : "", lineupNote: ctx.lineupNote, homeSquad: squad(ctx.comp, ctx.home), awaySquad: squad(ctx.comp, ctx.away) }),
@@ -402,7 +403,9 @@ async function runAI(ctx) {
     const src = (r.sources || []).filter((x) => /^https?:\/\//.test(x.uri))
       .map((x) => `<a href="${esc(x.uri)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join(" · ");
     const note = r.searched ? `<div class="note" style="margin-top:12px">🔎 Team news checked on Google today.${src ? ` Sources: ${src}` : ""}</div>`
-      : r.searched === false ? `<div class="note" style="margin-top:12px">Live search wasn't available, so this uses our data only (no manager names).</div>` : "";
+      : r.searched === false ? `<div class="note" style="margin-top:12px">${r.news?.length
+        ? `📰 Team news from ESPN, last 7 days: ${r.news.filter((x) => /^https:\/\//.test(x.uri)).slice(0, 6).map((x) => `<a href="${esc(x.uri)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join(" · ")}`
+        : "Written with the model's data only. ESPN has no injury or team news for these teams this week."}</div>` : "";
     out.innerHTML = card + mdToHTML(r.text || "No answer.") + note;
   } catch {
     out.innerHTML = `${card}<div class="note">The written analysis is unavailable right now. The prediction above comes from the model.</div>`;

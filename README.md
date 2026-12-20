@@ -23,6 +23,7 @@ Football match predictions for 22 competitions: home / draw / away chances, goal
 | `update_data.py`, `europe_data.py`, `lineups.py`, `odds_feed.py` | download results, line-ups, player stats and odds |
 | `football_core.py`, `train_model.py` | features, ratings and training |
 | `slips.py`, `track.py`, `export_web.py` | slips, track record, data for the website |
+| `news.py`, `web/news.js` | recent ESPN team news for the AI analyst's text (never changes a prediction) |
 | `app.py` | Streamlit app |
 | `web/` | Vercel website |
 | `all_big5_leagues_data.xlsx` | FBref xG for 2020-25, still used by `update_data.py` |
