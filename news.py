@@ -35,9 +35,11 @@ def team_news(team, competition):
     slug, tid = LINEUP_COMPS.get(competition), {v: k for k, v in load_name_map().items()}.get(team)
     if not slug or not tid:
         return []
-    try:
-        r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/news", params={"team": tid, "limit": 25}, timeout=6)
-        r.raise_for_status()
-        return pick_news(r.json().get("articles", []), tid)
-    except Exception:
-        return []      # news is a bonus: never block the analysis
+    for _ in range(2):
+        try:
+            r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/news", params={"team": tid, "limit": 25}, timeout=5)
+            r.raise_for_status()
+            return pick_news(r.json().get("articles", []), tid)
+        except Exception:
+            continue
+    return None      # ESPN not reachable (different from "no news"); news is a bonus and never blocks the analysis

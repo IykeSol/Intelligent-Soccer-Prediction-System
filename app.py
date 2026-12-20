@@ -192,6 +192,8 @@ def gemini_analysis(home, away, pr, h_log, a_log, h2h_log, competition, lineup_n
         return card + "ℹ️ Add your Gemini key to `.streamlit/secrets.toml` under `[google] gemini_api_key` to enable this."
     today = pd.Timestamp.now().strftime("%Y-%m-%d")
     news_h, news_a = team_news(home, competition), team_news(away, competition)
+    news_down = news_h is None or news_a is None
+    news_h, news_a = news_h or [], news_a or []
 
     def news_text(items):
         return "\n".join(f"  - {n['date']}: {n['title']}" + (f". {n['text']}" if n["text"] else "") for n in items) or "  (none found)"
@@ -278,6 +280,7 @@ want to win", "it will be a tough game"), telling the reader to decide for thems
         else:
             links = " · ".join(f"[{n['title']}]({n['uri']})" for n in {n["uri"]: n for n in news_h + news_a if n["uri"] and n["team"]}.values())
             text += ("\n\n---\n📰 *Team news from ESPN, last 7 days:* " + links if links else
+                     "\n\n---\n*Written with the model's data only. ESPN's news couldn't be reached just now.*" if news_down else
                      "\n\n---\n*Written with the model's data only. ESPN has no injury or team news for these teams this week.*")
         return text
 

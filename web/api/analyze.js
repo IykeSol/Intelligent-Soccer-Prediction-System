@@ -121,11 +121,12 @@ export default async function handler(req, res) {
   try {
     const b = await readBody(req);
     const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const [home, away] = await Promise.all([teamNews(b.slug, b.homeId), teamNews(b.slug, b.awayId)]);
-    const news = { home, away };
+    const found = await Promise.all([teamNews(b.slug, b.homeId), teamNews(b.slug, b.awayId)]);
+    const [home, away] = found.map((x) => x || []), news = { home, away };
     let out = await ask(key, model, b, true, news);
     if (!out.ok) out = await ask(key, model, b, false, news);
     if (!out.ok) return res.end(JSON.stringify({ text: `⚠️ AI analysis unavailable (${out.status}).` }));
+    out.newsDown = found.includes(null);
     const seen = new Set();
     out.news = [...home, ...away].filter((n) => n.uri && n.team && !seen.has(n.uri) && seen.add(n.uri)).map(({ title, uri, date }) => ({ title, uri, date }));
     res.end(JSON.stringify(out));

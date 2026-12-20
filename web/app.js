@@ -405,6 +405,7 @@ async function runAI(ctx) {
     const note = r.searched ? `<div class="note" style="margin-top:12px">🔎 Team news checked on Google today.${src ? ` Sources: ${src}` : ""}</div>`
       : r.searched === false ? `<div class="note" style="margin-top:12px">${r.news?.length
         ? `📰 Team news from ESPN, last 7 days: ${r.news.filter((x) => /^https:\/\//.test(x.uri)).slice(0, 6).map((x) => `<a href="${esc(x.uri)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join(" · ")}`
+        : r.newsDown ? "Written with the model's data only. ESPN's news couldn't be reached just now."
         : "Written with the model's data only. ESPN has no injury or team news for these teams this week."}</div>` : "";
     out.innerHTML = card + mdToHTML(r.text || "No answer.") + note;
   } catch {

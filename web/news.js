@@ -6,11 +6,13 @@ const clean = (v, n) => String(v ?? "").replace(/[\u0000-\u001f<>`]+/g, " ").rep
 
 export async function teamNews(slug, id, { days = 7, max = 5, now = Date.now() } = {}) {
   if (!SLUGS.has(slug) || !/^\d{1,8}$/.test(String(id ?? ""))) return [];
-  try {
-    const r = await fetch(`${API}/${slug}/news?team=${id}&limit=25`, { signal: AbortSignal.timeout(5000) });
-    if (!r.ok) return [];
-    return pickNews((await r.json()).articles || [], String(id), { days, max, now });
-  } catch { return []; }   // news is a bonus: never block the analysis
+  for (let k = 0; k < 2; k++) {
+    try {
+      const r = await fetch(`${API}/${slug}/news?team=${id}&limit=25`, { signal: AbortSignal.timeout(4000) });
+      if (r.ok) return pickNews((await r.json()).articles || [], String(id), { days, max, now });
+    } catch { /* try once more */ }
+  }
+  return null;   // ESPN not reachable (different from "no news"); news is a bonus and never blocks the analysis
 }
 
 // Keep stories from the last week that are really about this team, team news (injuries, returns, coach) first
