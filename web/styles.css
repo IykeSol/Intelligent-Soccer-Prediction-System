@@ -35,7 +35,6 @@ button { font: inherit; cursor: pointer; }
 .logo { font-size: 26px; }
 .brand-name { font-weight: 800; font-size: 18px; letter-spacing: -.02em; }
 .brand-name span { color: var(--lime); }
-.brand-sub { color: var(--muted); font-size: 12px; }
 .tabs { display: flex; gap: 4px; background: var(--surface); padding: 4px; border-radius: 12px; border: 1px solid var(--border); }
 .tab { background: none; border: 0; color: var(--muted); padding: 7px 14px; border-radius: 9px; font-weight: 600; font-size: 14px; }
 .tab.active { background: var(--surface-2); color: var(--text); }
@@ -348,3 +347,4 @@ body { overflow-x: clip; }
 .neg-t { color: var(--loss); }
 .tag-safe { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px;
   font-weight: 800; letter-spacing: .02em; color: var(--lime-ink); background: var(--lime); }
+#slipDays { margin-top: 14px; }

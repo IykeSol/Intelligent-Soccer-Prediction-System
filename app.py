@@ -472,21 +472,21 @@ with tab_slips:
     if slips_data is None:
         st.warning("Couldn't load upcoming odds right now. Try again in a few minutes.")
     else:
-        st.info("🎟️ Each slip is the combination of upcoming selections with the **highest chance of all winning** for "
-                f"that total odds. Chances use the model + bookmaker odds. Built from {slips_data['matches_considered']} "
-                "upcoming matches with odds (ESPN/DraftKings and football-data.co.uk).")
-        styles = slips_data["styles"]
+        st.info("🎟️ Each slip is the combination of **one day's games** with the highest chance of all winning for "
+                "that total odds. Chances use the model + bookmaker odds (ESPN/DraftKings and football-data.co.uk).")
+        today = pd.Timestamp.now(tz="Africa/Lagos").strftime("%Y-%m-%d")
+        days = {("Today" if d["date"] == today else pd.Timestamp(d["date"]).strftime("%a %d %b")) + f" ({d['matches']} matches)": d
+                for d in slips_data["days"]}
+        styles = days[st.selectbox("Match day", list(days))]["styles"]
         pick = st.radio("Slip style", [x["name"] for x in styles], horizontal=True)
         style = next(x for x in styles if x["name"] == pick)
         st.caption(style["desc"])
         fam_name = {"result": "Result", "chance": "Double chance / handicap", "goals": "Goals"}
         for sl in style["slips"]:
-            strict = (sl.get("min_leg_prob") or 0) >= 0.8
+            strict = bool(sl["legs"]) and sl["target"] <= 10
             st.markdown(f"### {sl['target']} odds" + (f"  ·  every pick {sl['min_leg_prob']:.0%}+" if strict else ""))
             if not sl["legs"]:
-                st.caption((f"Not enough selections with an {sl['min_leg_prob']:.0%}+ chance in this style right now. "
-                            if strict else "Not enough upcoming matches with odds for this style yet. ")
-                           + "Weekend games usually appear by Friday.")
+                st.caption("Not enough games on this day to reach these odds in this style.")
                 continue
             c1, c2, c3 = st.columns(3)
             c1.metric("Total odds", f"{sl['total_odds']:.2f}")

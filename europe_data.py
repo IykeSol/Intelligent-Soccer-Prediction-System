@@ -143,14 +143,69 @@ def learn_name_map(fd, years, cur_year):
         for shift in (0, -1, 1):
             ee = e.assign(date=e["date"] + pd.Timedelta(days=shift))
             j = ee.merge(f, on=["date", "home_score", "away_score"])
-            pairs.append(j[["home_id", "home_team"]].set_axis(["id", "name"], axis=1))
-            pairs.append(j[["away_id", "away_team"]].set_axis(["id", "name"], axis=1))
+            pairs.append(j[["home_id", "home_team", "date"]].set_axis(["id", "name", "date"], axis=1))
+            pairs.append(j[["away_id", "away_team", "date"]].set_axis(["id", "name", "date"], axis=1))
         print(f"   🔗 learned names for {league}")
-    p = pd.concat(pairs).value_counts().reset_index(name="n")
-    p["share"] = p["n"] / p.groupby("id")["n"].transform("sum")
-    best = p.sort_values("n", ascending=False).drop_duplicates("id")
-    best = best[(best["n"] >= 5) & (best["share"] >= 0.5)]
-    return best.set_index("id")["name"].to_dict()
+    pairs = pd.concat(pairs)
+
+    def vote(x, min_n):
+        p = x[["id", "name"]].value_counts().reset_index(name="n")
+        p["share"] = p["n"] / p.groupby("id")["n"].transform("sum")
+        best = p.sort_values("n", ascending=False).drop_duplicates("id")
+        return best[(best["n"] >= min_n) & (best["share"] >= 0.5)].set_index("id")["name"].to_dict()
+
+    names = vote(pairs, 5)
+    # football-data sometimes respells a club when it returns to a league (e.g. after promotion). If the name
+    # learned from all seasons hasn't been used for months but recent matches agree on another one, use that.
+    since = pd.Timestamp(date.today()) - pd.Timedelta(days=200)
+    f = fd[fd["date"] >= since]
+    active = set(f["home_team"]) | set(f["away_team"])
+    for tid, name in vote(pairs[pairs["date"] >= since], 4).items():
+        if names.get(tid) not in active and name != names.get(tid) and name not in names.values():
+            print(f"   ✏️  {names.get(tid)} is now called {name}")
+            names[tid] = name
+    return names
+
+
+def recent_league_results(domestic, name_map, days=30):
+    """League results of the last few weeks that football-data.co.uk hasn't published yet (it is often
+    several days behind), taken from ESPN. Rebuilt on every run, so football-data's richer rows (odds, real xG)
+    replace these as soon as they appear. Call after learn_name_map, which has just refreshed ESPN's files."""
+    today = pd.Timestamp(date.today())
+    out = []
+    for league, slug in ESPN_DOMESTIC.items():
+        known = domestic[domestic["league"] == league]
+        if known.empty:
+            continue
+        # at least the last `days` days, further back if football-data stopped updating this league
+        start = min(today - pd.Timedelta(days=days), known["date"].max())
+        e = espn_frame(slug, range(start.year, today.year + 1), 9999)   # 9999: read the cached files
+        if e.empty:
+            continue
+        e = e[e["completed"] & (e["date"] >= start)].copy()
+        # A 0-0 without any shot data can be a postponed or abandoned game: leave it to football-data
+        e = e[e["home_score"].notna() & e["away_score"].notna()
+              & (e["home_shots"].notna() | (e["home_score"] + e["away_score"] > 0))]
+        e["home_team"], e["away_team"] = e["home_id"].map(name_map), e["away_id"].map(name_map)
+        # Only clubs football-data lists in this league's current season: a wrong or old name never gets in
+        cur = known[known["season"] == known.sort_values("date")["season"].iloc[-1]]
+        clubs = set(cur["home_team"]) | set(cur["away_team"])
+        e = e[e["home_team"].isin(clubs) & e["away_team"].isin(clubs)]
+        if e.empty:
+            continue
+        seen = {}
+        for d, h, a in zip(known["date"], known["home_team"], known["away_team"]):
+            seen.setdefault((h, a), []).append(d)
+        new = [not any(abs((d - x).days) <= 3 for x in seen.get((h, a), []))
+               for d, h, a in zip(e["date"], e["home_team"], e["away_team"])]
+        e = e[new].copy()
+        split_year = "-" in str(known.sort_values("date")["season"].iloc[-1])
+        e["season"] = [(f"{d.year}-{d.year + 1}" if d.month >= 7 else f"{d.year - 1}-{d.year}") if split_year
+                       else str(d.year) for d in e["date"]]
+        e["league"], e["country"] = league, known["country"].iloc[-1]
+        out.append(e[["date", "league", "country", "season", "home_team", "away_team", "home_score", "away_score",
+                      "home_shots", "away_shots", "home_sot", "away_sot", "home_corners", "away_corners"]])
+    return pd.concat(out, ignore_index=True).drop_duplicates(["date", "home_team", "away_team"]) if out else pd.DataFrame()
 
 
 def load_europe(years, cur_year, name_map):

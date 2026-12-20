@@ -401,17 +401,15 @@ function renderFixtures() {
 // ---------- SLIPS ----------
 async function initSlips() {
   try { S.slips = await getJSON("/data/slips.json"); } catch { $("#slips").innerHTML = `<div class="card empty">Slips not available.</div>`; return; }
-  if (!S.slips.styles && S.slips.slips)   // older data format: one list of slips
-    S.slips.styles = [{ key: "best", name: "Best chance", desc: "The highest chance of all winning.", slips: S.slips.slips }];
-  S.slipStyle = S.slips.styles?.[0]?.key;
+  S.slipStyle = "best";
   renderSlips();
 }
 
 function slipCard(s) {
   const now = Date.now();
-  const rule = s.min_leg_prob >= 0.8 ? `<span class="tag-safe">every pick ${pct(s.min_leg_prob)}+</span>` : "";
+  const rule = s.legs.length && s.target <= 10 ? `<span class="tag-safe">every pick ${pct(s.min_leg_prob)}+</span>` : "";
   if (!s.legs.length) return `<div class="card slip"><div class="slip-head"><div class="slip-target">${s.target} odds ${rule}</div></div>
-    <div class="note">${s.min_leg_prob >= 0.8 ? `Not enough selections with an ${pct(s.min_leg_prob)}+ chance in this style right now.` : "Not enough upcoming matches with odds for this style yet."} Weekend games usually appear by Friday.</div></div>`;
+    <div class="note">Not enough games on this day to reach these odds in this style.</div></div>`;
   const started = s.legs.some((l) => l.kickoff && Date.parse(l.kickoff) < now);
   return `<div class="card slip">
     <div class="slip-head">
@@ -433,14 +431,25 @@ function slipCard(s) {
 
 function renderSlips() {
   const d = S.slips;
+  // a slip only uses one day's games: show today's (Lagos time), or the next day that has games
+  const lagosDay = (ms) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
+  const today = lagosDay(Date.now()), tomorrow = lagosDay(Date.now() + 864e5);
+  const days = (d.days || []).filter((x) => x.date >= today);
+  if (!days.length) { $("#slips").innerHTML = `<div class="card empty">No upcoming games with odds right now. New slips are built every morning.</div>`; return; }
+  const day = days.find((x) => x.date === S.slipDay) || days[0];
+  const dayName = (x) => x === today ? "Today" : x === tomorrow ? "Tomorrow"
+    : new Date(x + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   const when = new Date(d.generated_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const style = d.styles.find((x) => x.key === S.slipStyle) || d.styles[0];
-  $("#slips").innerHTML = `<div class="info">🎟️ Each slip is the combination of upcoming selections with the <b>highest chance of all winning</b> for that total odds. Chances use the model + bookmaker odds (the most accurate version in testing). Built ${esc(when)} from ${d.matches_considered} matches.</div>
-    <div class="chips" id="slipChips">${d.styles.map((x) => `<button class="chip ${x.key === style.key ? "on" : ""}" data-k="${x.key}">${esc(x.name)}</button>`).join("")}</div>
+  const style = day.styles.find((x) => x.key === S.slipStyle) || day.styles[0];
+  $("#slips").innerHTML = `<div class="info">🎟️ Each slip is the combination of <b>one day's games</b> with the highest chance of all winning for that total odds. Chances use the model + bookmaker odds (the most accurate version in testing). Built ${esc(when)} from ${day.matches} matches on this day.</div>
+    ${days[0].date !== today ? `<div class="note" style="margin-top:10px">No more games with odds today, so this shows the next match day.</div>` : ""}
+    <div class="chips" id="slipDays">${days.map((x) => `<button class="chip ${x === day ? "on" : ""}" data-d="${x.date}">${esc(dayName(x.date))} (${x.matches})</button>`).join("")}</div>
+    <div class="chips" id="slipChips">${day.styles.map((x) => `<button class="chip ${x.key === style.key ? "on" : ""}" data-k="${x.key}">${esc(x.name)}</button>`).join("")}</div>
     <div class="note" style="margin:6px 0 12px">${esc(style.desc)}</div>
     ${style.slips.map(slipCard).join("")}
-    <div class="note" style="margin-bottom:10px">5 and 10-odds slips only use selections with an 80%+ chance each. Safer picks pay less, so they need more selections, and the whole slip still has a modest chance.</div>
+    <div class="note" style="margin-bottom:10px">5 and 10-odds slips aim for picks with an 80%+ chance each. One day often doesn't have enough of them, so the slip then uses the safest level that can reach the odds; the green tag shows it.</div>
     <div class="warn">Be honest with yourself: more odds = much lower chance. Every extra selection also adds the bookmaker's margin, so accumulators lose more on average than single bets. * = estimated from the 1X2 prices; check your bookmaker's real price. Odds move, so check them before you bet, and stake only what you can afford to lose.</div>`;
+  $("#slipDays").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.slipDay = b.dataset.d; renderSlips(); }));
   $("#slipChips").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.slipStyle = b.dataset.k; renderSlips(); }));
 }
 
@@ -489,11 +498,9 @@ function initTabs() {
   try {
     S.meta = await getJSON("/data/meta.json");
   } catch {
-    $("#dataStamp").textContent = "Data not available";
+    $("#tab-predict").innerHTML = `<div class="card empty">Couldn't load the data. Check your connection and refresh the page.</div>`;
     return;
   }
-  const d = new Date(S.meta.data_until + "T12:00:00");
-  $("#dataStamp").textContent = `Data to ${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} · ${S.meta.matches.toLocaleString()} matches`;
   renderAccuracy();
   initSlips();
   await initPredict();

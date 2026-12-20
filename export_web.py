@@ -17,7 +17,7 @@ import io
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 import joblib
 import numpy as np
@@ -334,8 +334,12 @@ def slips_for(fx):
     today = now.strftime("%Y-%m-%d")
     future = [f for f in fx if f.get("leg_probs") and ((f.get("kickoff") and pd.Timestamp(f["kickoff"]) > now)
                                              or (not f.get("kickoff") and f["date"] >= today))]
+    by_day = {}     # one set of slips per match day (Lagos time); a slip never mixes days
+    for f in future:
+        day = pd.Timestamp(f["kickoff"]).tz_convert("Africa/Lagos").strftime("%Y-%m-%d") if f.get("kickoff") else f["date"]
+        by_day.setdefault(day, []).append(f)
     return {"generated_at": now.isoformat(timespec="minutes"), "matches_considered": len(future),
-            "styles": build_slips(future)}
+            "days": [{"date": d, "matches": len(by_day[d]), "styles": build_slips(by_day[d])} for d in sorted(by_day)]}
 
 
 def strong_threshold(rep):
@@ -380,7 +384,7 @@ def main():
     rep = bundle["report"]
     meta = {
         "data_until": str(state.df["date"].max().date()), "trained_at": rep["trained_at"],
-        "exported_at": datetime.now().isoformat(timespec="minutes"), "matches": int(len(state.df)),
+        "exported_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="minutes"), "matches": int(len(state.df)),
         "competitions": comps_meta, "report": rep,
         "strong": {"league": strong_threshold(rep["league"]), "europe": strong_threshold(rep["europe"])},
         "lineup_model": {k: lin[k].lineup_weights() for k in lin},
@@ -404,10 +408,12 @@ def main():
     print(f"\n🔒 Checks passed: {report['pairs']:,} pairings reproduce the Python model exactly, "
           f"{report['lineup_checks']} real line-up cases match")
     print(f"📅 {len(fx)} upcoming fixtures exported ({sum(1 for f in fx if f['odds'])} with odds)")
-    for st in sl["styles"]:
-        print(f"   🎟️  {st['name']}: " + " | ".join(
-            f"{x['target']}: {len(x['legs'])} legs {x['chance']:.1%}" if x["legs"] else f"{x['target']}: none"
-            for x in st["slips"]))
+    for day in sl["days"]:
+        print(f"   🎟️  {day['date']} ({day['matches']} matches)")
+        for st in day["styles"]:
+            print(f"      {st['name']}: " + " | ".join(
+                f"{x['target']}: {len(x['legs'])} legs {x['chance']:.1%}" if x["legs"] else f"{x['target']}: none"
+                for x in st["slips"]))
     print(f"💾 Website data written to {OUT}/  (now run: node web/test-model.mjs)")
 
 

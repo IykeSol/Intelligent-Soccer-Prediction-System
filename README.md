@@ -34,14 +34,21 @@ streamlit run app.py
 Run both after each matchday (e.g. Monday and Thursday). `football_core.py` holds the feature engine that training and the app share.
 
 
+### ⏱️ Fresh results
+* football-data.co.uk often publishes league results days late, so `update_data.py` fills the gap with ESPN's
+  scores and shots and swaps in football-data's rows when they appear.
+* The GitHub workflow has several slots through the night (GitHub can start scheduled jobs hours late); a slot
+  that comes within 3 hours of another update skips itself.
+
 ### 📈 Model + bookmaker odds, and slips
 * When bookmaker odds are known, a small extra layer (`train_model.py`, "market layer") combines the model
   with the odds. Tested on 2025-27 matches it never saw: **53.6%** correct vs 52.7% for the model alone and
   53.5% for the bookmakers. It is only kept if it beats the model alone on that test.
 * Upcoming odds come from ESPN's free scoreboard (DraftKings prices, `odds_feed.py`) and
   football-data.co.uk (market average).
-* **Slips** (`slips.py`): for total odds of 5, 10, 20, 30 and 50, the combination of upcoming selections with
-  the highest chance of all winning. Accumulators lose more on average than single bets; each slip shows
+* **Slips** (`slips.py`): for total odds of 5, 10, 20, 30 and 50, the combination of **one day's games** with
+  the highest chance of all winning. The 5 and 10-odds slips aim for 80%+ per pick and step down only when the
+  day can't reach the odds. Accumulators lose more on average than single bets; each slip shows
   its chance and average return honestly.
 
 ### ⚽ Player importance

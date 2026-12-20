@@ -210,6 +210,12 @@ def main():
     years = range(FIRST_SEASON, date.today().year + 1)
     domestic = pd.concat([df, other], ignore_index=True)
     name_map = europe_data.learn_name_map(domestic, years, date.today().year)
+    recent = europe_data.recent_league_results(domestic, name_map)
+    if len(recent):
+        recent = apply_xg_proxy(recent, coef)
+        recent["comp"] = "league"
+        domestic = pd.concat([domestic, recent], ignore_index=True)
+    print(f"✅ {len(recent)} recent league results added from ESPN (not on football-data.co.uk yet)")
     euro, upcoming = europe_data.load_europe(years, date.today().year, name_map)
     euro = apply_xg_proxy(euro, coef)
     euro["comp"] = "europe"

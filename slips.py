@@ -34,8 +34,10 @@ STEP = 0.01            # log-odds resolution of the search (1%)
 MAX_GAP = 0.08         # untested markets: skip if our chance and the bookmaker's differ by more than this
 TESTED = {"H", "D", "A", "1X", "X2", "12", "O25", "U25"}   # come straight from the tested model + odds layers
 MAX_LEGS = 20
-# Minimum chance for EVERY selection, per target total odds (default MIN_PROB).
+# Wanted minimum chance for EVERY selection, per target total odds (default MIN_PROB). Slips use one day's games,
+# so when a day can't reach the target at that level, the next lower level is tried; the level used is shown.
 TARGET_MIN_PROB = {5: 0.80, 10: 0.80}
+LEVELS = [0.80, 0.75, 0.70, 0.65, 0.60, MIN_PROB]
 
 FAMILY = {"H": "result", "D": "result", "A": "result", "1X": "chance", "X2": "chance", "12": "chance"}
 STYLES = [
@@ -142,7 +144,7 @@ def candidate_legs(row):
     return legs
 
 
-def best_slip(rows, target, style):
+def best_slip(rows, target, style, floor=MIN_PROB):
     """Exact search: max sum(log p) with sum(log odds) in [log target, log(target*OVERSHOOT)]."""
     lo, hi = math.log(target), math.log(target * OVERSHOOT)
     fams = sorted(style["families"])
@@ -152,7 +154,6 @@ def best_slip(rows, target, style):
     # "Target reached" is part of the key so a valid slip is never replaced by a higher-chance one that
     # falls just short of the target (adding legs only increases the odds, so "reached" never flips back).
     states = {(0, 0, False): (0.0, 0, (), 0.0)}
-    floor = TARGET_MIN_PROB.get(target, MIN_PROB)
     for mi, row in enumerate(rows):
         legs = [(li, l) for li, l in enumerate(row["_legs"])
                 if l["family"] in style["families"] and l["prob"] >= floor]
@@ -198,7 +199,8 @@ def build_slips(rows, targets=TARGETS):
     for style in STYLES:
         slips = []
         for t in targets:
-            s = best_slip(rows, t, style)
+            want = TARGET_MIN_PROB.get(t, MIN_PROB)
+            s = next((x for x in (best_slip(rows, t, style, f) for f in LEVELS if f <= want) if x), None)
             slips.append(s or {"target": t, "min_leg_prob": TARGET_MIN_PROB.get(t, MIN_PROB), "legs": [],
                                "total_odds": None, "chance": None, "expected_return": None})
         out.append({"key": style["key"], "name": style["name"], "desc": style["desc"], "slips": slips})

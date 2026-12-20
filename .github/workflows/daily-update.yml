@@ -5,7 +5,13 @@ name: Daily data update
 
 on:
   schedule:
-    - cron: "0 5 * * *"   # 05:00 UTC = 06:00 in Lagos
+    # Goal: fresh data by 06:00 in Lagos (05:00 UTC). GitHub starts scheduled jobs late, up to 5-6 hours
+    # on this repo, so several slots are spread over the night; a slot that arrives soon after another
+    # update skips itself (see "Check if an update is needed").
+    - cron: "43 22 * * *"   # 23:43 Lagos
+    - cron: "17 0 * * *"    # 01:17 Lagos
+    - cron: "37 2 * * *"    # 03:37 Lagos
+    - cron: "23 4 * * *"    # 05:23 Lagos
   workflow_dispatch: {}   # "Run workflow" button in the Actions tab
 
 permissions:
@@ -21,42 +27,77 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main   # newest commit when the job starts, not when it was queued
 
-      - uses: actions/setup-python@v7
+      - name: Check if an update is needed
+        id: need
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          age=$(python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          try:
+              t = json.load(open("web/data/meta.json", encoding="utf-8"))["exported_at"]
+              print(int((datetime.now(timezone.utc).replace(tzinfo=None) - datetime.fromisoformat(t)).total_seconds() // 60))
+          except Exception:
+              print(99999)
+          PY
+          )
+          echo "Last update was $age minutes ago"
+          if [ "$EVENT" = "schedule" ] && [ "$age" -ge 0 ] && [ "$age" -lt 180 ]; then
+            echo "Updated less than 3 hours ago: nothing to do"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.need.outputs.run == 'true'
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
 
-      - uses: actions/setup-node@v7
+      - if: steps.need.outputs.run == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
-      - name: Restore download cache (keeps line-ups so only new matches are fetched)
+      - if: steps.need.outputs.run == 'true'
+        name: Restore download cache (keeps line-ups so only new matches are fetched)
         uses: actions/cache@v6
         with:
           path: data_cache
           key: data-cache-${{ github.run_id }}
           restore-keys: data-cache-
 
-      - run: pip install -r requirements.txt
+      - if: steps.need.outputs.run == 'true'
+        run: pip install -r requirements.txt
 
-      - name: Update data
+      - if: steps.need.outputs.run == 'true'
+        name: Update data
         run: python update_data.py
 
-      - name: Retrain
+      - if: steps.need.outputs.run == 'true'
+        name: Retrain
         run: python train_model.py
 
-      - name: Export for the website (fails if outputs don't match the model)
+      - if: steps.need.outputs.run == 'true'
+        name: Export for the website (fails if outputs don't match the model)
         run: python export_web.py
 
-      - name: Check website maths = Python model
+      - if: steps.need.outputs.run == 'true'
+        name: Check website maths = Python model
         run: node web/test-model.mjs
 
-      - name: Commit and push
+      - if: steps.need.outputs.run == 'true'
+        name: Commit and push
         run: |
           git config user.name "predictor-bot"
           git config user.email "predictor-bot@users.noreply.github.com"
           git add matches.csv lineups.csv player_stats.csv upcoming_europe.csv team_names.json model_bundle.joblib model_report.json web/data web/selftest.json
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
           git commit -m "Daily data update $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main   # in case code was pushed while this ran
           git push
