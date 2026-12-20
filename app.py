@@ -345,10 +345,16 @@ with tab_match:
             alone = predict(home_team, away_team, kind, neutral, *xis)
             fav = max(("H", "D", "A"), key=lambda k: alone[k])
             st.caption(f"📈 Includes bookmaker odds ({use['H']:.2f} / {use['D']:.2f} / {use['A']:.2f}).")
+            st.markdown("**Two predictions**")
+            for col, title, q in zip(st.columns(2), ("Model + odds (main pick)", "Model alone (no odds)"), (pr, alone)):
+                k = max(("H", "D", "A"), key=lambda c: q[c])
+                fp = final_pick(home_team, away_team, q["H"], q["D"], q["A"], q["xg_h"], q["xg_a"], q["goals"]["over_2.5"], q["goals"]["btts"])
+                col.metric(title, names[k], f"{q[k]:.0%}", delta_color="off")
+                col.caption(f"H/D/A {q['H']:.0%} / {q['D']:.0%} / {q['A']:.0%} · score {fp['score']} · {fp['goals']} {fp['goals_prob']:.0%} "
+                            f"· safest: {fp['safe']} {fp['safe_prob']:.0%}")
             if fav != best:
-                st.warning(f"⚠️ **The model and the bookmaker disagree here.** Without odds, the model leans {names[fav]} "
-                           f"({alone[fav]:.0%}). In testing, the pick shown above was right only about 40% of the time in "
-                           "games like this, so it's a good one to skip.")
+                st.warning("⚠️ **They disagree.** In testing on games like this, model + odds was right about 40% of the time and "
+                           "the model alone about 32%, so it's a good one to skip.")
         else:
             st.caption("No bookmaker odds for this match yet, so this is the model alone. It can change once odds are out.")
 
@@ -540,7 +546,8 @@ with tab_results:
                 f"It can't be changed once a game starts. Started {record['summary']['since']}.")
         if a:
             cols = st.columns(4)
-            cols[0].metric("Home / draw / away", f"{a['hits'] / a['n']:.0%}", f"{a['hits']} of {a['n']}", delta_color="off")
+            cols[0].metric("Main pick (model + odds)", f"{a['hits'] / a['n']:.0%}", f"{a['hits']} of {a['n']}"
+                           + (f" · model alone {a['alone']} of {a['alone_n']}" if a.get("alone_n") else ""), delta_color="off")
             cols[1].metric("Safest pick", f"{a['safe'] / a['n']:.0%}", f"{a['safe']} of {a['n']}", delta_color="off")
             cols[2].metric("Over / under 2.5", f"{a['goals'] / a['n']:.0%}", f"{a['goals']} of {a['n']}", delta_color="off")
             cols[3].metric("100 on every result pick", f"{100 * (a['back'] - a['priced']):+,.0f}", "profit or loss", delta_color="off")

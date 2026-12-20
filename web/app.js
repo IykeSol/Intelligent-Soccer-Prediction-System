@@ -161,7 +161,18 @@ function render(ctx, p) {
   const oddsLine = p.withOdds
     ? `<div class="note" style="margin-top:10px">📈 Includes ${ctx.oddsFrom === "yours" ? "your odds" : `bookmaker odds for ${esc(day(ctx.fx))}`} (${ctx.odds.H.toFixed(2)} / ${ctx.odds.D.toFixed(2)} / ${ctx.odds.A.toFixed(2)})${ctx.oddsFrom === "yours" ? "" : ", the same numbers as the Fixtures tab"}.</div>`
     : `<div class="note" style="margin-top:10px">No bookmaker odds for this match yet, so this is the model alone. It can change once odds are out.</div>`;
-  const clashLine = clash ? `<div class="warn">⚠️ <b>The model and the bookmaker disagree here.</b> Without odds, the model leans ${esc(names[favourite(alone)])} (${pct(alone[favourite(alone)])}). In testing, the pick shown above was right only about 40% of the time in games like this, so it's a good one to skip.</div>` : "";
+  // both predictions side by side: with bookmaker odds (the main pick) and the model on its own
+  const view = (q, title, tag, main) => {
+    const k = favourite(q), f = finalPick(q, home, away);
+    return `<div class="view ${main ? "main" : ""}"><small>${title}</small><b>${esc(names[k])}</b><div class="view-p">${pct(q[k])} <span>${tag}</span></div>
+      <div class="mini-split">${["H", "D", "A"].map((c) => `<div style="width:${q[c] * 100}%;background:${COLORS[c]}"></div>`).join("")}</div>
+      <div class="mini-legend"><span>${pct(q.H)}</span><span>${pct(q.D)}</span><span>${pct(q.A)}</span></div>
+      <div class="view-x">Score <b>${f.score}</b></div><div class="view-x">${esc(f.goals)} <b>${pct(f.goalsProb)}</b></div><div class="view-x">${esc(f.safe)} <b>${pct(f.safeProb)}</b></div></div>`;
+  };
+  const bothCard = !alone ? "" : `<div class="card" style="margin-top:14px"><h3>Two predictions</h3>
+      <div class="views">${view(p, ctx.oddsFrom === "yours" ? "Model + your odds" : "Model + odds", "main pick", true)}${view(alone, "Model alone", "no odds", false)}</div>
+      ${clash ? `<div class="warn">⚠️ <b>They disagree.</b> In testing on games like this, model + odds was right about 40% of the time and the model alone about 32%, so it's a good one to skip.</div>`
+        : `<div class="note" style="margin-top:10px">✅ They agree on the result. In testing, the main pick was right about 55% of the time when they agreed.</div>`}</div>`;
   const reverseLine = ctx.reverse ? `<div class="warn">↔️ The upcoming game is <b>${esc(away)} v ${esc(home)}</b> (${esc(day(ctx.reverse))}), with ${esc(away)} at home. You've picked it the other way round, which changes the prediction. Tap ⇄ to swap.</div>` : "";
 
   $("#result").classList.remove("hidden");
@@ -176,7 +187,8 @@ function render(ctx, p) {
       </div>
       ${ring(L.conf, L.strong)}
     </div>
-    ${reverseLine}${clashLine}${oddsLine}
+    ${reverseLine}${oddsLine}
+    ${bothCard}
 
     <div class="card" style="margin-top:14px">
       <h3>Result probabilities</h3>
@@ -396,14 +408,21 @@ async function initFixtures() {
   renderFixtures();
 }
 
+// "Model alone" line under a fixture's main pick
+function p2(f) {
+  if (!f.p.withOdds) return "";
+  const n = { H: f.home, D: "Draw", A: f.away }[f.own];
+  return `<small class="own ${f.clash ? "neg-t" : ""}">${f.clash ? "⚠️ " : ""}Model alone: ${esc(n)} ${pct(f.ownP)}</small>`;
+}
+
 function renderFixtures() {
   const today = new Date().toLocaleDateString("en-CA");  // YYYY-MM-DD, local time
   const all = S.fixtures.filter((f) => f.date >= today).map((f) => {
     const mk = S.meta.market_model?.[f.kind];
     const p = predict(f.raw, { maxGoals: S.meta.score_model.max_goals, rho: S.meta.score_model.rho,
       ...(mk && f.odds ? { market: mk, odds: f.odds } : {}), ...(f.rates ? { rates: f.rates } : {}) });
-    const alone = favourite(predict(f.raw));
-    return { ...f, p, L: label(p, f.kind), clash: p.withOdds && alone !== favourite(p) };
+    const alone = predict(f.raw), own = favourite(alone);
+    return { ...f, p, L: label(p, f.kind), own, ownP: alone[own], clash: p.withOdds && own !== favourite(p) };
   });
   const comps = ["All", ...new Set(all.map((f) => f.comp))];
   if (!comps.includes(S.fxFilter)) S.fxFilter = "All";
@@ -429,7 +448,7 @@ function renderFixtures() {
           <div class="mini-legend"><span>${pct(f.p.H)}</span><span>${pct(f.p.D)}</span><span>${pct(f.p.A)}</span></div>
           <div class="mini-legend"><span>O2.5 ${pct(f.p.goals["over_2.5"])}</span><span>BTTS ${pct(f.p.goals.btts)}</span></div></div>
         <div class="pick fx-pick"><small>Pick${f.L.strong ? '<span class="tag">STRONG</span>' : ""}</small><b>${esc(name)}</b>
-          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small>${f.clash ? `<small class="neg-t clash">⚠️ model disagrees</small>` : ""}</div>
+          <small>${pct(f.L.conf)}${o ? ` · @${o.toFixed(2)} ${edgeHTML(f.L.conf, o)}` : ""}</small>${p2(f)}</div>
       </div>`;
     }).join("")}`).join("");
 }
@@ -514,18 +533,21 @@ function renderResults() {
   const ms = R.matches.filter((m) => m.day === day).sort((x, y) => y.conf - x.conf);
   const done = ms.filter((m) => Array.isArray(m.res)), mark = (ok) => `<span class="mk ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"}</span>`;
   const name = (m, k) => ({ H: `${m.home} to win`, D: "Draw", A: `${m.away} to win`, "1X": `${m.home} or draw`, X2: `${m.away} or draw` }[k]);
+  const own = (m) => "HDA"[m.m.indexOf(Math.max(...m.m))];
   const row = (m) => {
     const r = Array.isArray(m.res) ? m.res : null, M = (k) => (r ? mark(betWon(k, r)) : "");
     return `<div class="rs ${r ? (betWon(m.pick, r) ? "ok" : "no") : ""}"><div class="rs-top"><b>${esc(m.home)} v ${esc(m.away)}</b><span class="rs-sc">${r ? `${r[0]}-${r[1]}` : m.res === "void" ? "void" : "waiting"}</span></div>
       <div class="note">${compMeta(m.comp)?.icon || "⚽"} ${esc(m.comp)}</div>
       <div class="rs-picks"><span>${M(m.pick)}${esc(name(m, m.pick))} <small>${pct(m.conf)}${m.odds ? ` @${m.odds.toFixed(2)}` : ""}</small></span>
+        ${m.m ? `<span>${M(own(m))}Model alone: ${esc(name(m, own(m)))} <small>${pct(Math.max(...m.m))}</small></span>` : ""}
         ${m.safe !== m.pick ? `<span>${M(m.safe)}${esc(name(m, m.safe))} <small>${pct(m.safe_p)}</small></span>` : ""}
         <span>${M(m.over >= 0.5 ? "O25" : "U25")}${m.over >= 0.5 ? "Over" : "Under"} 2.5 <small>${pct(Math.max(m.over, 1 - m.over))}</small></span></div></div>`;
   };
   const daySlips = R.slips.find((x) => x.day === day);
   $("#results").innerHTML = `<div class="info">📒 Every prediction is saved before kick-off and marked afterwards, good or bad. It can't be changed once a game starts. Started ${esc(dayName(s.since))}.</div>
     ${a ? `<div class="card" style="margin-top:12px"><h3>All predictions so far</h3><div class="kpis">
-      ${kpi("Home / draw / away", a.hits, a.n, `model expected ${Math.round(a.expected)}`)}
+      ${kpi("Main pick (model + odds)", a.hits, a.n, `model expected ${Math.round(a.expected)}`)}
+      ${a.alone_n ? kpi("Model alone (no odds)", a.alone, a.alone_n, "same games") : ""}
       ${kpi("Safest pick", a.safe, a.n, `expected ${Math.round(a.safe_expected)}`)}
       ${kpi("Over / under 2.5", a.goals, a.n)}
       ${kpi("Both teams score", a.btts, a.n)}

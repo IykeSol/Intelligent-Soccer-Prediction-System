@@ -48,11 +48,12 @@ def entry(f, at):
     p, (lh, la) = f["probs"], np.exp(f.get("rates") or f["raw"][3:5])
     g = markets_from_matrix(score_matrix(lh, la))
     home, away = (RENAMED.get(f[k], f[k]) for k in ("home", "away"))
+    z = np.array(f["raw"][:3]); own = np.exp(z - z.max()); own /= own.sum()      # the model without odds (A, D, H)
     x = final_pick(home, away, p["H"], p["D"], p["A"], lh, la, g["over_2.5"], g["btts"])
     k = max("HDA", key=lambda c: p[c])
     odds = f.get("odds") or {}
     return {"day": lagos_day(f["kickoff"]) if f.get("kickoff") else f["date"], "ko": f.get("kickoff"), "comp": f["comp"],
-            "kind": f["kind"], "home": home, "away": away, "at": at, "p": [round(p[c], 4) for c in "HDA"], "pick": k,
+            "kind": f["kind"], "home": home, "away": away, "at": at, "p": [round(p[c], 4) for c in "HDA"], "m": [round(float(v), 4) for v in own[::-1]], "pick": k,
             "conf": round(p[k], 4), "odds": odds.get(k), "score": x["score"],
             "over": round(float(g["over_2.5"]), 4), "btts": round(float(g["btts"]), 4),
             "safe": k if x["safe"] == x["result"] else ("1X" if p["H"] >= p["A"] else "X2"), "safe_p": round(x["safe_prob"], 4)}
@@ -149,6 +150,7 @@ def summary(rec):
         hit = [won(e["pick"], *e["res"]) for e in es]
         priced = [(h, e["odds"]) for h, e in zip(hit, es) if e.get("odds")]
         return {"n": n, "hits": sum(hit), "expected": round(sum(e["conf"] for e in es), 1),
+                "alone": sum(won("HDA"[int(np.argmax(e["m"]))], *e["res"]) for e in es if "m" in e), "alone_n": sum("m" in e for e in es),
                 "safe": sum(won(e["safe"], *e["res"]) for e in es), "safe_expected": round(sum(e["safe_p"] for e in es), 1),
                 "goals": sum((sum(e["res"]) > 2.5) == (e["over"] >= .5) for e in es),
                 "btts": sum((min(e["res"]) > 0) == (e["btts"] >= .5) for e in es),
