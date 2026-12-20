@@ -241,6 +241,9 @@ Never write that there is no news.
 FINAL PREDICTION (already decided by the statistical model; do not change it or contradict it):
   {final_text}
 
+The score is the most likely one that fits the other picks. It is NOT the most likely exact score overall, so never
+call it that, and do not use the score's own percentage as a reason.
+
 Explain THIS prediction in at most 260 words, using exactly these markdown headings:
 ### Final Prediction
 One direct sentence that states the predicted winner (or draw) and the score. No "could", "might" or "either team".
