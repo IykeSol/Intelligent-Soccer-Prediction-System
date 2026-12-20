@@ -513,3 +513,26 @@ def apply_over_market(models, p_over, odds):
     if om is None or not odds or not odds_ok(odds.get("O25"), odds.get("U25")):
         return None
     return float(om.prob([p_over], [odds["O25"]], [odds["U25"]])[0])
+
+
+def final_pick(home, away, p_home, p_draw, p_away, lam_h, lam_a, over25, btts):
+    """One definite prediction per match from the model's numbers (mirrored by finalPick in web/model.js).
+    The score is the most likely one that agrees with the predicted result, over/under 2.5 and both-teams-score
+    picks (if no score fits all three, both-teams-score is dropped first, then over/under)."""
+    p = {"H": p_home, "D": p_draw, "A": p_away}
+    k = max(("H", "D", "A"), key=p.get)
+    m = score_matrix(lam_h, lam_a)
+    hg, ag = np.indices(m.shape)
+    res = {"H": hg > ag, "D": hg == ag, "A": hg < ag}[k]
+    tot, both = (hg + ag > 2.5) == (over25 >= 0.5), ((hg > 0) & (ag > 0)) == (btts >= 0.5)
+    ok = next(c for c in (res & tot & both, res & tot, res) if c.any())
+    i, j = np.unravel_index(np.where(ok, m, -1).argmax(), m.shape)
+    name = {"H": f"{home} to win", "D": "Draw", "A": f"{away} to win"}[k]
+    side = "H" if p_home >= p_away else "A"
+    safe = (name, p[k]) if k != "D" and p[k] >= 0.65 else (f"{home if side == 'H' else away} or draw", p[side] + p_draw)
+    return {"result": name, "result_prob": p[k], "score": f"{i}-{j}",
+            "goals": "Over 2.5 goals" if over25 >= 0.5 else "Under 2.5 goals", "goals_prob": max(over25, 1 - over25),
+            # a win with under 2.5 goals can't have both teams scoring: those games are close to 50/50, so say so
+            "btts": ("Yes" if btts >= 0.5 else "No") if both[i, j] else "Toss-up", "btts_prob": max(btts, 1 - btts),
+            "safe": safe[0], "safe_prob": safe[1],
+            "strength": "Strong" if p[k] >= 0.65 else "Medium" if p[k] >= 0.5 else "Low (close match)"}

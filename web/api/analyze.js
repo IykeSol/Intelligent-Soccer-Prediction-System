@@ -30,7 +30,7 @@ function buildPrompt(b, withSearch) {
     : `- Your training memory about clubs is OUT OF DATE (managers, transfers, injuries change every season).
 - Do NOT name any coach or manager. Only name players listed in the data below.
 - Base the analysis only on the data below.`;
-  return `You are a careful football analyst. Today's date is ${today}. Be honest about uncertainty; never promise wins.
+  return `You are a sharp, direct football analyst. Today's date is ${today}. You commit to one clear prediction and back it with numbers.
 
 RULES:
 ${rules}
@@ -52,13 +52,25 @@ ${clip(b.h2hLog) || "none"}
 
 Confirmed line-ups for this match: ${clip(b.lineupNote) || "not announced yet"}
 
-Tasks: 1) Is either team over- or under-performing its xG (luck likely to turn)? 2) Key matchup factors${withSearch ? ", including current injuries/suspensions you found" : ""}.
-3) Which market looks most reliable given the numbers (1X2, double chance, over/under, BTTS) and why.
-Use markdown headings: ### The Deep Dive, ### Most Reliable Angle, ### Risks, ### Final Verdict (one sentence).`;
+FINAL PREDICTION (already decided by the statistical model; do not change it or contradict it):
+  ${clip(b.final)}
+
+Explain THIS prediction in at most 220 words, using exactly these markdown headings:
+### Final Prediction
+One direct sentence that states the predicted winner (or draw) and the score. No "could", "might" or "either team".
+### Why
+3 bullet points. Each must use a specific number from the data above (xG, shots on target, results, percentages).
+### Biggest Risk
+One sentence on the single most likely way this prediction fails in THIS match, with a number.
+### How To Play It
+One sentence naming the safest pick and its chance.
+
+Banned: generic lines that fit any match ("football is unpredictable", "anything can happen", "both teams will
+want to win", "it will be a tough game"), telling the reader to decide for themselves, and promising a win.${withSearch ? "\nIf you found a confirmed injury or suspension that matters, use it in one of the bullets." : ""}`;
 }
 
 async function ask(key, model, b, withSearch) {
-  const body = { contents: [{ parts: [{ text: buildPrompt(b, withSearch) }] }] };
+  const body = { contents: [{ parts: [{ text: buildPrompt(b, withSearch) }] }], generationConfig: { temperature: 0.4 } };
   if (withSearch) body.tools = [{ google_search: {} }];
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",

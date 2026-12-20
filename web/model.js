@@ -117,3 +117,32 @@ export function predict(raw, opts = {}) {
   scores.sort((a, b) => b[0] - a[0]);
   return { H, D, A, lamH, lamA, withOdds, goals: markets(m), scores: scores.slice(0, 5) };
 }
+
+// One definite prediction per match, taken from the model's numbers (mirrors football_core.final_pick).
+// The score is the most likely one that agrees with the predicted result, over/under 2.5 and both-teams-score
+// picks (if no score fits all three, both-teams-score is dropped first, then over/under).
+export function finalPick(p, home, away) {
+  const k = ["H", "D", "A"].reduce((a, b) => (p[b] > p[a] ? b : a));
+  const m = scoreMatrix(p.lamH, p.lamA);
+  const over = p.goals["over_2.5"], btts = p.goals.btts;
+  const res = (i, j) => (i > j ? "H" : i === j ? "D" : "A") === k;
+  const tot = (i, j) => (i + j > 2.5) === (over >= 0.5), both = (i, j) => (i > 0 && j > 0) === (btts >= 0.5);
+  let best = null;
+  for (const ok of [(i, j) => res(i, j) && tot(i, j) && both(i, j), (i, j) => res(i, j) && tot(i, j), res]) {
+    let top = -1;
+    m.forEach((row, i) => row.forEach((v, j) => { if (ok(i, j) && v > top) { top = v; best = [i, j]; } }));
+    if (best) break;
+  }
+  const name = { H: `${home} to win`, D: "Draw", A: `${away} to win` }[k];
+  // safest pick: the win itself from 65%, otherwise the stronger side "or draw"
+  const side = p.H >= p.A ? "H" : "A";
+  const safe = k !== "D" && p[k] >= 0.65 ? [name, p[k]] : [`${side === "H" ? home : away} or draw`, p[side] + p.D];
+  return {
+    result: name, resultProb: p[k], score: `${best[0]}-${best[1]}`,
+    goals: over >= 0.5 ? "Over 2.5 goals" : "Under 2.5 goals", goalsProb: Math.max(over, 1 - over),
+    // a win with under 2.5 goals can't have both teams scoring: those games are close to 50/50, so say so
+    btts: both(...best) ? (btts >= 0.5 ? "Yes" : "No") : "Toss-up", bttsProb: Math.max(btts, 1 - btts),
+    safe: safe[0], safeProb: safe[1],
+    strength: p[k] >= 0.65 ? "Strong" : p[k] >= 0.5 ? "Medium" : "Low (close match)",
+  };
+}

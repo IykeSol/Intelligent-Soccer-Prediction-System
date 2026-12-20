@@ -1,4 +1,4 @@
-import { lineupFeatures, lineupImportance, lineupMetrics, predict } from "./model.js";
+import { finalPick, lineupFeatures, lineupImportance, lineupMetrics, predict } from "./model.js";
 import { badge, makePicker } from "./picker.js";
 
 const $ = (s) => document.querySelector(s);
@@ -328,10 +328,18 @@ function squad(comp, t) {
   return (comp.info[t]?.usual || []).map(([n]) => n).join(", ");
 }
 
+function finalCard(f) {
+  const row = (k, v, p) => `<div><small>${k}</small><b>${esc(v)}</b>${p != null ? `<span>${pct(p)}</span>` : ""}</div>`;
+  return `<div class="final"><div class="final-top"><small>FINAL PREDICTION</small><b>${esc(f.result)}</b><span>${pct(f.resultProb)} · confidence: ${esc(f.strength)}</span></div>
+    <div class="final-grid">${row("Score", f.score)}${row("Goals", f.goals, f.goalsProb)}${row("Both teams score", f.btts, f.bttsProb)}${row("Safest pick", f.safe, f.safeProb)}</div></div>`;
+}
+
 async function runAI(ctx) {
   const btn = $("#aiBtn"), out = $("#aiOut");
   btn.disabled = true;
-  out.innerHTML = `<div class="lu-status"><div class="spinner"></div><div>Writing the analysis… (10–20 seconds)</div></div>`;
+  const f = finalPick(ctx.p, ctx.home, ctx.away), card = finalCard(f);   // always shown, even if Gemini is unavailable
+  const finalText = `Result: ${f.result} (${pct(f.resultProb)}). Score: ${ctx.home} ${f.score} ${ctx.away}. ${f.goals} (${pct(f.goalsProb)}). Both teams to score: ${f.btts} (${pct(f.bttsProb)}). Safest pick: ${f.safe} (${pct(f.safeProb)}). Confidence: ${f.strength}.`;
+  out.innerHTML = `${card}<div class="lu-status"><div class="spinner"></div><div>Writing the analysis… (10–20 seconds)</div></div>`;
   const [a, b] = [ctx.i, ctx.j].sort((x, y) => x - y);
   const h2h = (ctx.comp.h2h[`${a}|${b}`] || []).map(([d, h, hs, as, aw]) => `${d} ${h} ${hs}-${as} ${aw}`).join("\n");
   const p = ctx.p;
@@ -341,15 +349,15 @@ async function runAI(ctx) {
       body: JSON.stringify({ home: ctx.home, away: ctx.away, competition: ctx.comp.name, H: p.H, D: p.D, A: p.A,
         lamH: p.lamH, lamA: p.lamA, over25: p.goals["over_2.5"], btts: p.goals.btts,
         homeLog: logText(ctx.comp.info[ctx.home].recent), awayLog: logText(ctx.comp.info[ctx.away].recent),
-        h2hLog: h2h, lineupNote: ctx.lineupNote, homeSquad: squad(ctx.comp, ctx.home), awaySquad: squad(ctx.comp, ctx.away) }),
+        h2hLog: h2h, final: finalText, lineupNote: ctx.lineupNote, homeSquad: squad(ctx.comp, ctx.home), awaySquad: squad(ctx.comp, ctx.away) }),
     }).then((x) => x.json());
     const src = (r.sources || []).filter((x) => /^https?:\/\//.test(x.uri))
       .map((x) => `<a href="${esc(x.uri)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join(" · ");
     const note = r.searched ? `<div class="note" style="margin-top:12px">🔎 Team news checked on Google today.${src ? ` Sources: ${src}` : ""}</div>`
       : r.searched === false ? `<div class="note" style="margin-top:12px">Live search wasn't available, so this uses our data only (no manager names).</div>` : "";
-    out.innerHTML = mdToHTML(r.text || "No answer.") + note;
+    out.innerHTML = card + mdToHTML(r.text || "No answer.") + note;
   } catch {
-    out.innerHTML = `<div class="note">AI analysis unavailable right now.</div>`;
+    out.innerHTML = `${card}<div class="note">The written analysis is unavailable right now. The prediction above comes from the model.</div>`;
   }
   btn.disabled = false;
 }

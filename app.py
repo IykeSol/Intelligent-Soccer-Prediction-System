@@ -7,7 +7,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from football_core import (BIG5, EUROPE_COMPS, LiveState, Lineups, apply_market, load_matches, markets_from_matrix,
+from football_core import (BIG5, EUROPE_COMPS, LiveState, Lineups, apply_market, final_pick, load_matches, markets_from_matrix,
                            score_matrix)
 from lineups import LINEUP_COMPS, live_lineup, load_name_map
 
@@ -174,9 +174,17 @@ def match_lines(matches, team):
 def gemini_analysis(home, away, pr, h_log, a_log, h2h_log, competition, lineup_note="", home_squad="", away_squad=""):
     """Gemini write-up. Its own memory is out of date (old managers, transfers), so it gets today's date,
     our data and Google Search grounding for current team news; without search it may not name coaches."""
+    f = final_pick(home, away, pr["H"], pr["D"], pr["A"], pr["xg_h"], pr["xg_a"], pr["goals"]["over_2.5"], pr["goals"]["btts"])
+    card = (f"#### 🎯 Final prediction: {f['result']} ({f['result_prob']:.0%})\n\n"
+            f"| Score | Goals | Both teams score | Safest pick | Confidence |\n|---|---|---|---|---|\n"
+            f"| **{f['score']}** | {f['goals']} ({f['goals_prob']:.0%}) | {f['btts']} ({f['btts_prob']:.0%}) "
+            f"| {f['safe']} ({f['safe_prob']:.0%}) | {f['strength']} |\n\n")
+    final_text = (f"Result: {f['result']} ({f['result_prob']:.0%}). Score: {home} {f['score']} {away}. {f['goals']} "
+                  f"({f['goals_prob']:.0%}). Both teams to score: {f['btts']} ({f['btts_prob']:.0%}). "
+                  f"Safest pick: {f['safe']} ({f['safe_prob']:.0%}). Confidence: {f['strength']}.")
     key, model_name = gemini_config()
     if not key:
-        return "ℹ️ Add your Gemini key to `.streamlit/secrets.toml` under `[google] gemini_api_key` to enable this."
+        return card + "ℹ️ Add your Gemini key to `.streamlit/secrets.toml` under `[google] gemini_api_key` to enable this."
     today = pd.Timestamp.now().strftime("%Y-%m-%d")
 
     def prompt(search):
@@ -190,7 +198,7 @@ def gemini_analysis(home, away, pr, h_log, a_log, h2h_log, competition, lineup_n
             rules = """- Your training memory about clubs is OUT OF DATE (managers, transfers, injuries change every season).
 - Do NOT name any coach or manager. Only name players listed in the data below.
 - Base the analysis only on the data below."""
-        return f"""You are a careful football analyst. Today's date is {today}. Be honest about uncertainty; never promise wins.
+        return f"""You are a sharp, direct football analyst. Today's date is {today}. You commit to one clear prediction and back it with numbers.
 
 RULES:
 {rules}
@@ -212,12 +220,24 @@ Head-to-head:
 
 Confirmed line-ups for this match: {lineup_note or 'not announced yet'}
 
-Tasks: 1) Is either team over- or under-performing its xG (luck likely to turn)? 2) Key matchup factors{', including current injuries/suspensions you found' if search else ''}.
-3) Which market looks most reliable given the numbers (1X2, double chance, over/under, BTTS) and why.
-Use markdown headings: ### The Deep Dive, ### Most Reliable Angle, ### Risks, ### Final Verdict (one sentence)."""
+FINAL PREDICTION (already decided by the statistical model; do not change it or contradict it):
+  {final_text}
+
+Explain THIS prediction in at most 220 words, using exactly these markdown headings:
+### Final Prediction
+One direct sentence that states the predicted winner (or draw) and the score. No "could", "might" or "either team".
+### Why
+3 bullet points. Each must use a specific number from the data above (xG, shots on target, results, percentages).
+### Biggest Risk
+One sentence on the single most likely way this prediction fails in THIS match, with a number.
+### How To Play It
+One sentence naming the safest pick and its chance.
+
+Banned: generic lines that fit any match ("football is unpredictable", "anything can happen", "both teams will
+want to win", "it will be a tough game"), telling the reader to decide for themselves, and promising a win.{chr(10) + 'If you found a confirmed injury or suspension that matters, use it in one of the bullets.' if search else ''}"""
 
     def ask(search):
-        body = {"contents": [{"parts": [{"text": prompt(search)}]}]}
+        body = {"contents": [{"parts": [{"text": prompt(search)}]}], "generationConfig": {"temperature": 0.4}}
         if search:
             body["tools"] = [{"google_search": {}}]
         r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent",
@@ -236,9 +256,9 @@ Use markdown headings: ### The Deep Dive, ### Most Reliable Angle, ### Risks, ##
         return text
 
     try:
-        return ask(True) or ask(False) or "⚠️ AI analysis unavailable right now. The model numbers above still work."
+        return card + (ask(True) or ask(False) or "⚠️ AI analysis unavailable right now. The prediction above comes from the model.")
     except Exception as e:
-        return f"⚠️ AI analysis unavailable ({e.__class__.__name__}). The model numbers above still work."
+        return card + f"⚠️ AI analysis unavailable ({e.__class__.__name__}). The model numbers above still work."
 
 
 def edge_text(prob, odds):
