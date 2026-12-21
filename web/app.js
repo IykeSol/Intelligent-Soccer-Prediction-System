@@ -489,11 +489,11 @@ async function initSlips() {
   renderSlips();
 }
 
-function slipCard(s) {
+function slipCard(s, double) {
   const now = Date.now();
   const rule = s.legs.length && s.target <= 10 ? `<span class="tag-safe">every pick ${pct(s.min_leg_prob)}+</span>` : "";
   if (!s.legs.length) return `<div class="card slip"><div class="slip-head"><div class="slip-target">${s.target} odds ${rule}</div></div>
-    <div class="note">Not enough games on this day to reach these odds in this style.</div></div>`;
+    <div class="note">${double ? "No sensible 2-game pair reaches these odds today, so none is shown." : "Not enough games on this day to reach these odds in this style."}</div></div>`;
   const started = s.legs.some((l) => l.kickoff && Date.parse(l.kickoff) < now);
   return `<div class="card slip">
     <div class="slip-head">
@@ -530,7 +530,7 @@ function renderSlips() {
     <div class="chips" id="slipDays">${days.map((x) => `<button class="chip ${x === day ? "on" : ""}" data-d="${x.date}">${esc(dayName(x.date))} (${x.matches})</button>`).join("")}</div>
     <div class="chips" id="slipChips">${day.styles.map((x) => `<button class="chip ${x.key === style.key ? "on" : ""}" data-k="${x.key}">${esc(x.name)}</button>`).join("")}</div>
     <div class="note" style="margin:6px 0 12px">${esc(style.desc)}</div>
-    ${style.slips.map(slipCard).join("")}
+    ${style.slips.map((s) => slipCard(s, style.key === "double")).join("")}
     <div class="note" style="margin-bottom:10px">5 and 10-odds slips aim for picks with an 80%+ chance each. One day often doesn't have enough of them, so the slip then uses the safest level that can reach the odds; the green tag shows it.</div>
     <div class="warn">Be honest with yourself: more odds = much lower chance. Every extra selection also adds the bookmaker's margin, so accumulators lose more on average than single bets. * = estimated from the 1X2 prices; check your bookmaker's real price. Odds move, so check them before you bet, and stake only what you can afford to lose.</div>`;
   $("#slipDays").querySelectorAll(".chip").forEach((b) => (b.onclick = () => { S.slipDay = b.dataset.d; renderSlips(); }));
@@ -580,7 +580,7 @@ function renderResults() {
       ${a.n < 300 ? `<div class="note" style="margin-top:12px">Only ${a.n} games so far, so luck still plays a big part. It takes a few hundred before these numbers mean much.</div>` : ""}</div>
     <div class="card" style="margin-top:12px"><h3>By confidence</h3>${s.bands.map((b) => `<div class="band ${b.hits / b.n >= 0.65 ? "hi" : ""}"><span>${b.name}</span><div class="track"><i style="width:${(b.hits / b.n) * 100}%"></i></div><b>${b.hits}/${b.n}</b></div>`).join("")}
       <h3 style="margin-top:18px">By competition</h3>${s.comps.map((b) => `<div class="band comp"><span>${esc(b.name)}</span><div class="track"><i style="width:${(b.hits / b.n) * 100}%"></i></div><b>${b.hits}/${b.n}</b></div>`).join("")}</div>` : ""}
-    ${s.slips.length ? `<div class="card" style="margin-top:12px"><h3>Slips so far</h3>${s.slips.map((x) => `<div class="band comp"><span>${x.target} odds</span><div class="note">won ${x.won} of ${x.n} · expected about ${x.expected.toFixed(1)}</div><b>${profit(x.back, x.n)}</b></div>`).join("")}<div class="note">Profit or loss from staking 100 on each slip.</div></div>` : ""}
+    ${s.slips.length ? `<div class="card" style="margin-top:12px"><h3>Slips so far</h3>${s.slips.map((x) => `<div class="band comp"><span>${x.double ? "Doubles · " : ""}${x.target} odds</span><div class="note">won ${x.won} of ${x.n} · expected about ${x.expected.toFixed(1)}</div><b>${profit(x.back, x.n)}</b></div>`).join("")}<div class="note">Profit or loss from staking 100 on each slip.</div></div>` : ""}
     <div class="chips" id="resDays" style="margin-top:16px">${days.map((d) => `<button class="chip ${d === day ? "on" : ""}" data-d="${d}">${esc(dayName(d))}</button>`).join("")}</div>
     ${done.length ? `<div class="note" style="margin:8px 2px">${done.some((m) => m.best) ? `⭐ ${done.filter((m) => m.best && betWon(m.best, m.res)).length} of ${done.filter((m) => m.best).length} best picks right · ` : ""}${done.filter((m) => betWon(m.pick, m.res)).length} of ${done.length} winners right${ms.length > done.length ? ` · ${ms.length - done.length} waiting` : ""}</div>` : `<div class="note" style="margin:8px 2px">Results are filled in by the next nightly update.</div>`}
     ${daySlips ? `<details class="card rs-slips"><summary>🎟️ That day's slips: ${daySlips.slips.filter((x) => x.status === "won").length} won, ${daySlips.slips.filter((x) => x.status === "lost").length} lost, ${daySlips.slips.filter((x) => x.status === "pending").length} waiting</summary>

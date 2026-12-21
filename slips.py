@@ -27,6 +27,8 @@ from football_core import score_matrix
 
 TARGETS = [5, 10, 20, 30, 50]
 MIN_PROB = 0.55
+DOUBLE_MIN_PROB = 0.35  # 2 games can only reach 5-10 odds with longer prices; below this a pick is a long shot
+DOUBLE_MIN_VALUE = 0.90  # longer prices carry a bigger margin; this still drops ones clearly too short
 MIN_VALUE = 0.95       # probability x odds; below this the price is clearly too short
 MIN_ODDS = 1.10        # many bookmakers don't accept legs shorter than this
 OVERSHOOT = 1.30       # total odds may be up to 30% above the target
@@ -50,6 +52,9 @@ STYLES = [
      "desc": "Double chance, handicaps and goals only, no 'team to win' picks."},
     {"key": "goals", "name": "Goals only", "families": {"goals"}, "mix": False,
      "desc": "Over/under goal lines only."},
+    {"key": "double", "name": "Doubles", "families": {"result", "chance", "goals"}, "mix": False,
+     "legs": 2, "targets": [5, 7, 10], "floor": DOUBLE_MIN_PROB, "min_value": DOUBLE_MIN_VALUE,
+     "desc": "Just 2 games, any market. Shown only when a sensible pair reaches the odds; never forced."},
 ]
 
 
@@ -138,7 +143,7 @@ def candidate_legs(row):
             if abs(pk - bk) > MAX_GAP:
                 continue
             pk = (pk + bk) / 2
-        if ok < MIN_ODDS or pk < MIN_PROB or pk * ok < MIN_VALUE:
+        if ok < MIN_ODDS or pk < DOUBLE_MIN_PROB or pk * ok < DOUBLE_MIN_VALUE:
             continue
         legs.append({"market": k, "family": family(k), "pick": label(k, row["home"], row["away"]),
                      "odds": float(ok), "prob": float(pk), "estimated": k in est})
@@ -155,29 +160,33 @@ def best_slip(rows, target, style, floor=MIN_PROB):
     # "Target reached" is part of the key so a valid slip is never replaced by a higher-chance one that
     # falls just short of the target (adding legs only increases the odds, so "reached" never flips back).
     cap = style.get("max_result")            # most straight results (H/D/A) allowed in one slip
-    states = {(0, 0, 0, False): (0.0, 0, (), 0.0)}
+    exact = style.get("legs")                # exact number of legs; then the leg count is part of the key
+    max_legs = exact or MAX_LEGS
+    states = {(0, 0, 0, False, 0): (0.0, 0, (), 0.0)}
     for mi, row in enumerate(rows):
         legs = [(li, l) for li, l in enumerate(row["_legs"])
-                if l["family"] in style["families"] and l["prob"] >= floor]
+                if l["family"] in style["families"] and l["prob"] >= floor
+                and l["prob"] * l["odds"] >= style.get("min_value", MIN_VALUE)]
         if not legs:
             continue
         new = dict(states)
-        for (b, mask, nr, _), (sc, n, ch, lo_sum) in states.items():
-            if n >= MAX_LEGS:
+        for (b, mask, nr, _, _), (sc, n, ch, lo_sum) in states.items():
+            if n >= max_legs:
                 continue
             for li, leg in legs:
                 total = lo_sum + math.log(leg["odds"])
                 k = nr + (cap is not None and leg["family"] == "result")
                 if total > hi or (cap is not None and k > cap):
                     continue
-                key = (int(total / STEP), mask | bit[leg["family"]] if style["mix"] else 0, k, total >= lo - 1e-9)
+                key = (int(total / STEP), mask | bit[leg["family"]] if style["mix"] else 0, k, total >= lo - 1e-9,
+                       n + 1 if exact else 0)
                 cand = (sc + math.log(leg["prob"]), n + 1, ch + ((mi, li),), total)
                 if key not in new or cand[0] > new[key][0]:
                     new[key] = cand
         states = new
     best = None
-    for (b, mask, _, reached), st in states.items():
-        if st[1] and reached and (not style["mix"] or mask == full) and \
+    for (b, mask, _, reached, _), st in states.items():
+        if st[1] and reached and (not exact or st[1] == exact) and (not style["mix"] or mask == full) and \
                 (best is None or st[0] > best[0]):
             best = st
     if best is None:
@@ -201,10 +210,11 @@ def build_slips(rows, targets=TARGETS):
     out = []
     for style in STYLES:
         slips = []
-        for t in targets:
-            want = TARGET_MIN_PROB.get(t, MIN_PROB)
-            s = next((x for x in (best_slip(rows, t, style, f) for f in LEVELS if f <= want) if x), None)
-            slips.append(s or {"target": t, "min_leg_prob": TARGET_MIN_PROB.get(t, MIN_PROB), "legs": [],
+        for t in style.get("targets", targets):
+            want = style.get("floor", TARGET_MIN_PROB.get(t, MIN_PROB))
+            levels = [want] if "floor" in style else [f for f in LEVELS if f <= want]
+            s = next((x for x in (best_slip(rows, t, style, f) for f in levels) if x), None)
+            slips.append(s or {"target": t, "min_leg_prob": want, "legs": [],
                                "total_odds": None, "chance": None, "expected_return": None})
         out.append({"key": style["key"], "name": style["name"], "desc": style["desc"], "slips": slips})
     return out

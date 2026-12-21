@@ -173,10 +173,11 @@ def summary(rec):
             "bands": [dict(name=n, **s) for n, lo, hi in bands if (s := stats([e for e in rows if lo <= e["conf"] < hi]))],
             "comps": sorted((dict(name=c, **stats([e for e in rows if e["comp"] == c])) for c in {e["comp"] for e in rows}),
                             key=lambda x: -x["n"]),
-            "slips": [{"target": t, "n": len(x), "won": sum(s["status"] == "won" for s in x),
+            "slips": [{"target": t, "double": dbl, "n": len(x), "won": sum(s["status"] == "won" for s in x),
                        "expected": round(sum(s["chance"] for s in x), 2),
                        "back": round(sum(np.prod([l["odds"] if l["won"] else 1 for l in s["legs"]]) for s in x if s["status"] == "won"), 2)}
-                      for t in sorted({s["target"] for s in slips}) if (x := [s for s in slips if s["target"] == t])],
+                      for dbl, t in sorted({(s["style"] == "double", s["target"]) for s in slips})
+                      if (x := [s for s in slips if s["target"] == t and (s["style"] == "double") == dbl])],
             "since": min((e["day"] for e in rec["matches"].values()), default=None),
             "pending": sum("res" not in e for e in rec["matches"].values())}
 
