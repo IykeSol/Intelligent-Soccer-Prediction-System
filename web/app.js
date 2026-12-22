@@ -412,7 +412,8 @@ async function runAI(ctx) {
       body: JSON.stringify({ home: ctx.home, away: ctx.away, competition: ctx.comp.name,
         slug: compMeta(ctx.comp.name)?.lineups, homeId: ctx.comp.info[ctx.home].espn, awayId: ctx.comp.info[ctx.away].espn, H: p.H, D: p.D, A: p.A,
         lamH: p.lamH, lamA: p.lamA, over25: p.goals["over_2.5"], btts: p.goals.btts,
-        homeLog: logText(ctx.comp.info[ctx.home].recent), awayLog: logText(ctx.comp.info[ctx.away].recent),
+        homeLog: logText([...ctx.comp.info[ctx.home].recent].reverse()), awayLog: logText([...ctx.comp.info[ctx.away].recent].reverse()),
+        homeLast: ctx.comp.info[ctx.home].recent.at(-1)?.d, awayLast: ctx.comp.info[ctx.away].recent.at(-1)?.d,
         h2hLog: h2h, final: finalText, oddsNote: p.withOdds ? "The percentages above already include bookmaker odds." : "", lineupNote: ctx.lineupNote, homeSquad: squad(ctx.comp, ctx.home), awaySquad: squad(ctx.comp, ctx.away) }),
     }).then((x) => x.json());
     const src = (r.sources || []).filter((x) => /^https?:\/\//.test(x.uri))
