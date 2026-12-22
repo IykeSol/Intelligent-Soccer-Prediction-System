@@ -1,18 +1,18 @@
 {
-  "trained_at": "2026-12-22T11:52",
-  "data_until": "2026-12-21",
+  "trained_at": "2026-12-22T23:22",
+  "data_until": "2026-12-22",
   "league": {
-    "matches": 32156,
-    "test_matches": 4873,
+    "matches": 32158,
+    "test_matches": 4875,
     "result_model": "logistic",
     "candidates": {
       "logistic": {
-        "log_loss": 0.9764,
-        "accuracy": 0.5282
+        "log_loss": 0.9762,
+        "accuracy": 0.5284
       },
       "boosting": {
-        "log_loss": 0.9805,
-        "accuracy": 0.5237
+        "log_loss": 0.9803,
+        "accuracy": 0.5257
       }
     },
     "bookmaker": {
@@ -38,16 +38,16 @@
       },
       {
         "band": "65%-75%",
-        "matches": 630,
+        "matches": 631,
         "hit_rate": 0.737
       },
       {
         "band": "75%-100%",
-        "matches": 341,
-        "hit_rate": 0.818
+        "matches": 342,
+        "hit_rate": 0.819
       }
     ],
-    "over25_accuracy": 0.5691,
+    "over25_accuracy": 0.5692,
     "btts_accuracy": 0.5526,
     "backtest": {
       "bets": 2794,
@@ -148,8 +148,8 @@
         "accuracy": 0.5749
       },
       "boosting": {
-        "log_loss": 0.9638,
-        "accuracy": 0.5639
+        "log_loss": 0.9614,
+        "accuracy": 0.5615
       }
     },
     "baseline": {
