@@ -11,7 +11,7 @@ Each set has
   2. goals models (Poisson regression for each side) for over/under, BTTS and correct score.
 
 Evaluation is honest: train on older seasons, test on the latest seasons, compare with bookmaker
-odds where available (league games). Everything is then refit on ALL data and saved to
+odds where available (league games; European games from europe_odds.csv). Everything is then refit on ALL data and saved to
 model_bundle.joblib.
 
 Usage:  python train_model.py
@@ -35,6 +35,7 @@ from football_core import (BIG5, Lineups, OverMarket, PooledMarket, build_traini
                            markets_from_matrix, score_matrix)
 
 TEST_SEASONS = ["2025-2026", "2026-2027"]
+EUROPE_ODDS = "europe_odds.csv"
 WARMUP_BEFORE = pd.Timestamp("2017-07-01")
 VALUE_EDGE = 0.05  # bet only when model probability * odds > 1.05
 LEAGUES_WITH_SHOTS = BIG5 + ["Scottish Premiership", "Eredivisie", "Belgian Pro League", "Primeira Liga",
@@ -305,6 +306,40 @@ def train_block(name, data, X):
             "market": market, "market_o25": market_o25, "pooled": pooled}, rep
 
 
+def test_europe_market(data, X, result_model, pooled):
+    """The league-learned model + odds blend, tested on European games with saved odds (europe_odds.csv)."""
+    try:
+        odds = pd.read_csv(EUROPE_ODDS).dropna(subset=["odds_h", "odds_d", "odds_a"])
+    except FileNotFoundError:
+        return None
+    print(f"\n{'-' * 60}\n📈 EUROPEAN GAMES: MODEL + BOOKMAKER ODDS (odds from europe_odds.csv)\n{'-' * 60}")
+    odds["date"] = pd.to_datetime(odds["date"])
+    key = ["date", "home_team", "away_team"]
+    od = data[key].reset_index().merge(odds[key + ["odds_a", "odds_d", "odds_h"]].drop_duplicates(key), on=key, how="left").set_index("index")
+    is_test = data["season"].isin(TEST_SEASONS).values
+    te = is_test & od[["odds_a", "odds_d", "odds_h"]].notna().all(axis=1).values
+    if te.sum() < 100 or pooled is None:
+        print(f"   only {te.sum()} test games with odds: skipped")
+        return None
+    base = candidates()[result_model].fit(X[~is_test], data.loc[~is_test, "result"])
+    odds_te = od.loc[te, ["odds_a", "odds_d", "odds_h"]].values
+    p_base = base.predict_proba(X[te])
+    p_mix = pooled.predict_proba(market_inputs(np.log(p_base), odds_te))   # log-probabilities = logits up to a constant
+    inv = 1 / odds_te
+    p_book = inv / inv.sum(1, keepdims=True)
+    yt = data.loc[te, "result"].values
+    cls = np.array(["A", "D", "H"])
+    res = {}
+    for k, p in (("model", p_base), ("bookmaker", p_book), ("model_plus_odds", p_mix)):
+        res[k] = {"log_loss": round(log_loss(yt, p, labels=cls), 4), "accuracy": round(accuracy_score(yt, cls[p.argmax(1)]), 4)}
+        print(f"   {k:16s} log-loss {res[k]['log_loss']:.4f}  accuracy {res[k]['accuracy']:.1%}")
+    rep = {"test_matches": int(te.sum()), "scores": res, "kept": True,
+           "confidence_bands": bands_for(p_mix.max(1), cls[p_mix.argmax(1)], yt)}
+    for b in rep["confidence_bands"]:
+        print(f"   confidence {b['band']:>9s}: {b['matches']:4d} matches, pick correct {b['hit_rate']:.1%}")
+    return rep
+
+
 def main():
     print("🎯 TRAINING FOOTBALL MODELS")
     df = load_matches()
@@ -321,12 +356,19 @@ def main():
     eu = base_ok & (df["comp"] == "europe")
     cols_eu = feature_names(feats, europe=True)
     europe_models, europe_rep = train_block("european", df[eu], feats.loc[eu, cols_eu])
-    # No historical odds for European games: use the simple blend learned (and tested) on league games
+    # Too few European games with odds to train on: use the simple blend learned on league games,
+    # tested on the European games whose odds are saved
     europe_models["market"] = league_models.pop("pooled", None)
     europe_models["market_o25"] = league_models.get("market_o25")
     europe_models.pop("pooled", None)
-    europe_rep["market_note"] = ("European games use a simple model + odds blend learned on league games "
-                                 "(no historical odds for European games to test it on directly).")
+    market_eu = test_europe_market(df[eu], feats.loc[eu, cols_eu], europe_rep["result_model"], europe_models["market"])
+    if market_eu:
+        europe_rep["market"] = market_eu
+        europe_rep["market_note"] = ("European games use a simple model + odds blend learned on league games. "
+                                     "European bookmaker odds come from ESPN, saved from autumn 2023.")
+    else:
+        europe_rep["market_note"] = ("European games use a simple model + odds blend learned on league games "
+                                     "(not enough saved European odds to test it on directly).")
 
     report = {"trained_at": datetime.now().isoformat(timespec="minutes"), "data_until": str(df["date"].max().date()),
               "league": league_rep, "europe": europe_rep}
