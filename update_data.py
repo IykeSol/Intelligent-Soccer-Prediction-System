@@ -31,6 +31,7 @@ import pandas as pd
 import requests
 
 import europe_data
+import europe_odds
 import lineups
 
 BASE = "https://football-data.co.uk/mmz4281/{season}/{div}.csv"
@@ -220,6 +221,7 @@ def main():
     euro = apply_xg_proxy(euro, coef)
     euro["comp"] = "europe"
     print(f"✅ {len(euro)} European matches, {len(upcoming)} upcoming")
+    europe_odds.update(name_map)
     lineups.save_name_map(name_map)
 
     if "--skip-lineups" not in sys.argv:

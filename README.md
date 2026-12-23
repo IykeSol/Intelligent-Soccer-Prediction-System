@@ -20,7 +20,7 @@ Football match predictions for 22 competitions: home / draw / away chances, goal
 
 | File | What it does |
 |---|---|
-| `update_data.py`, `europe_data.py`, `lineups.py`, `odds_feed.py` | download results, line-ups, player stats and odds |
+| `update_data.py`, `europe_data.py`, `lineups.py`, `odds_feed.py`, `europe_odds.py` | download results, line-ups, player stats and odds (European cup odds saved to `europe_odds.csv`, not used by the model yet) |
 | `football_core.py`, `train_model.py` | features, ratings and training |
 | `slips.py`, `track.py`, `export_web.py` | slips, track record, data for the website |
 | `news.py`, `web/news.js` | recent ESPN team news for the AI analyst's text (never changes a prediction) |
