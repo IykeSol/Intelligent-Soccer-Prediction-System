@@ -1,18 +1,18 @@
 {
-  "trained_at": "2026-12-26T09:02",
-  "data_until": "2026-12-23",
+  "trained_at": "2026-12-26T23:23",
+  "data_until": "2026-12-26",
   "league": {
-    "matches": 32159,
-    "test_matches": 4876,
+    "matches": 32176,
+    "test_matches": 4893,
     "result_model": "logistic",
     "candidates": {
       "logistic": {
-        "log_loss": 0.9763,
-        "accuracy": 0.5283
+        "log_loss": 0.9767,
+        "accuracy": 0.5281
       },
       "boosting": {
-        "log_loss": 0.9802,
-        "accuracy": 0.5256
+        "log_loss": 0.9805,
+        "accuracy": 0.5234
       }
     },
     "bookmaker": {
@@ -23,23 +23,23 @@
     "confidence_bands": [
       {
         "band": "0%-45%",
-        "matches": 1615,
+        "matches": 1621,
         "hit_rate": 0.398
       },
       {
         "band": "45%-55%",
-        "matches": 1315,
+        "matches": 1321,
         "hit_rate": 0.478
       },
       {
         "band": "55%-65%",
-        "matches": 973,
-        "hit_rate": 0.576
+        "matches": 974,
+        "hit_rate": 0.575
       },
       {
         "band": "65%-75%",
-        "matches": 631,
-        "hit_rate": 0.737
+        "matches": 635,
+        "hit_rate": 0.735
       },
       {
         "band": "75%-100%",
@@ -47,19 +47,19 @@
         "hit_rate": 0.819
       }
     ],
-    "over25_accuracy": 0.5691,
-    "btts_accuracy": 0.5527,
+    "over25_accuracy": 0.5686,
+    "btts_accuracy": 0.5522,
     "backtest": {
       "bets": 2796,
       "roi": -0.1275,
       "win_rate": 0.2836
     },
     "lineup_effect": {
-      "matches": 2432,
-      "accuracy_without": 0.5222,
-      "accuracy_with": 0.5267,
+      "matches": 2439,
+      "accuracy_without": 0.5223,
+      "accuracy_with": 0.5269,
       "log_loss_without": 0.9859,
-      "log_loss_with": 0.9849
+      "log_loss_with": 0.985
     },
     "market": {
       "test_matches": 4875,
@@ -148,8 +148,8 @@
         "accuracy": 0.5749
       },
       "boosting": {
-        "log_loss": 0.9616,
-        "accuracy": 0.5639
+        "log_loss": 0.9605,
+        "accuracy": 0.5713
       }
     },
     "baseline": {
