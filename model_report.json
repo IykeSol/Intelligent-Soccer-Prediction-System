@@ -1,18 +1,18 @@
 {
-  "trained_at": "2026-12-27T09:25",
-  "data_until": "2026-12-26",
+  "trained_at": "2026-12-27T23:23",
+  "data_until": "2026-12-27",
   "league": {
-    "matches": 32176,
-    "test_matches": 4893,
+    "matches": 32185,
+    "test_matches": 4902,
     "result_model": "logistic",
     "candidates": {
       "logistic": {
         "log_loss": 0.9767,
-        "accuracy": 0.5281
+        "accuracy": 0.5282
       },
       "boosting": {
         "log_loss": 0.9805,
-        "accuracy": 0.5248
+        "accuracy": 0.5241
       }
     },
     "bookmaker": {
@@ -23,23 +23,23 @@
     "confidence_bands": [
       {
         "band": "0%-45%",
-        "matches": 1621,
+        "matches": 1624,
         "hit_rate": 0.398
       },
       {
         "band": "45%-55%",
-        "matches": 1321,
-        "hit_rate": 0.478
+        "matches": 1322,
+        "hit_rate": 0.479
       },
       {
         "band": "55%-65%",
-        "matches": 974,
+        "matches": 978,
         "hit_rate": 0.575
       },
       {
         "band": "65%-75%",
-        "matches": 635,
-        "hit_rate": 0.735
+        "matches": 636,
+        "hit_rate": 0.736
       },
       {
         "band": "75%-100%",
@@ -47,7 +47,7 @@
         "hit_rate": 0.819
       }
     ],
-    "over25_accuracy": 0.5686,
+    "over25_accuracy": 0.5683,
     "btts_accuracy": 0.5522,
     "backtest": {
       "bets": 2796,
@@ -55,11 +55,11 @@
       "win_rate": 0.2836
     },
     "lineup_effect": {
-      "matches": 2439,
-      "accuracy_without": 0.5223,
-      "accuracy_with": 0.5269,
-      "log_loss_without": 0.9859,
-      "log_loss_with": 0.985
+      "matches": 2442,
+      "accuracy_without": 0.5225,
+      "accuracy_with": 0.527,
+      "log_loss_without": 0.986,
+      "log_loss_with": 0.9851
     },
     "market": {
       "test_matches": 4875,
@@ -148,8 +148,8 @@
         "accuracy": 0.5749
       },
       "boosting": {
-        "log_loss": 0.9609,
-        "accuracy": 0.5639
+        "log_loss": 0.9641,
+        "accuracy": 0.57
       }
     },
     "baseline": {
