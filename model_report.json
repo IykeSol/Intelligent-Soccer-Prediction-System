@@ -1,18 +1,18 @@
 {
-  "trained_at": "2026-12-29T10:00",
-  "data_until": "2026-12-28",
+  "trained_at": "2026-12-29T23:23",
+  "data_until": "2026-12-29",
   "league": {
-    "matches": 32188,
-    "test_matches": 4905,
+    "matches": 32193,
+    "test_matches": 4910,
     "result_model": "logistic",
     "candidates": {
       "logistic": {
-        "log_loss": 0.9765,
-        "accuracy": 0.5282
+        "log_loss": 0.9767,
+        "accuracy": 0.5281
       },
       "boosting": {
         "log_loss": 0.9805,
-        "accuracy": 0.5242
+        "accuracy": 0.5246
       }
     },
     "bookmaker": {
@@ -23,18 +23,18 @@
     "confidence_bands": [
       {
         "band": "0%-45%",
-        "matches": 1628,
+        "matches": 1629,
         "hit_rate": 0.398
       },
       {
         "band": "45%-55%",
-        "matches": 1318,
+        "matches": 1321,
         "hit_rate": 0.478
       },
       {
         "band": "55%-65%",
-        "matches": 981,
-        "hit_rate": 0.576
+        "matches": 982,
+        "hit_rate": 0.575
       },
       {
         "band": "65%-75%",
@@ -47,7 +47,7 @@
         "hit_rate": 0.819
       }
     ],
-    "over25_accuracy": 0.5682,
+    "over25_accuracy": 0.568,
     "btts_accuracy": 0.5519,
     "backtest": {
       "bets": 2815,
@@ -55,11 +55,11 @@
       "win_rate": 0.2842
     },
     "lineup_effect": {
-      "matches": 2442,
-      "accuracy_without": 0.5225,
-      "accuracy_with": 0.527,
-      "log_loss_without": 0.986,
-      "log_loss_with": 0.9851
+      "matches": 2445,
+      "accuracy_without": 0.5223,
+      "accuracy_with": 0.5268,
+      "log_loss_without": 0.9863,
+      "log_loss_with": 0.9854
     },
     "market": {
       "test_matches": 4904,
@@ -148,8 +148,8 @@
         "accuracy": 0.5749
       },
       "boosting": {
-        "log_loss": 0.9607,
-        "accuracy": 0.5713
+        "log_loss": 0.9633,
+        "accuracy": 0.5652
       }
     },
     "baseline": {
