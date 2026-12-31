@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-12-31T09:51",
+  "trained_at": "2026-12-31T23:22",
   "data_until": "2026-12-30",
   "league": {
     "matches": 32207,
@@ -11,35 +11,35 @@
         "accuracy": 0.5284
       },
       "boosting": {
-        "log_loss": 0.98,
-        "accuracy": 0.525
+        "log_loss": 0.9797,
+        "accuracy": 0.5248
       }
     },
     "bookmaker": {
-      "log_loss": 0.9656,
-      "accuracy": 0.5357,
-      "model_accuracy_same_games": 0.5281
+      "log_loss": 0.9652,
+      "accuracy": 0.5361,
+      "model_accuracy_same_games": 0.5283
     },
     "confidence_bands": [
       {
         "band": "0%-45%",
-        "matches": 1633,
+        "matches": 1632,
         "hit_rate": 0.398
       },
       {
         "band": "45%-55%",
-        "matches": 1326,
+        "matches": 1330,
         "hit_rate": 0.479
       },
       {
         "band": "55%-65%",
-        "matches": 986,
-        "hit_rate": 0.576
+        "matches": 983,
+        "hit_rate": 0.575
       },
       {
         "band": "65%-75%",
         "matches": 636,
-        "hit_rate": 0.736
+        "hit_rate": 0.737
       },
       {
         "band": "75%-100%",
@@ -50,38 +50,38 @@
     "over25_accuracy": 0.5684,
     "btts_accuracy": 0.5522,
     "backtest": {
-      "bets": 2815,
-      "roi": -0.123,
-      "win_rate": 0.2842
+      "bets": 2836,
+      "roi": -0.1276,
+      "win_rate": 0.2828
     },
     "lineup_effect": {
       "matches": 2452,
-      "accuracy_without": 0.5228,
+      "accuracy_without": 0.5232,
       "accuracy_with": 0.5273,
       "log_loss_without": 0.9857,
       "log_loss_with": 0.9848
     },
     "market": {
-      "test_matches": 4904,
+      "test_matches": 4923,
       "scores": {
         "model": {
-          "log_loss": 0.9765,
-          "accuracy": 0.5281
+          "log_loss": 0.9763,
+          "accuracy": 0.5283
         },
         "bookmaker": {
-          "log_loss": 0.9656,
-          "accuracy": 0.5357
+          "log_loss": 0.9652,
+          "accuracy": 0.5361
         },
         "model_plus_odds": {
-          "log_loss": 0.9633,
-          "accuracy": 0.5367
+          "log_loss": 0.9628,
+          "accuracy": 0.5371
         }
       },
       "kept": true,
       "confidence_bands": [
         {
           "band": "0%-45%",
-          "matches": 1727,
+          "matches": 1734,
           "hit_rate": 0.408
         },
         {
@@ -91,18 +91,18 @@
         },
         {
           "band": "55%-65%",
-          "matches": 846,
-          "hit_rate": 0.6
+          "matches": 855,
+          "hit_rate": 0.602
         },
         {
           "band": "65%-75%",
-          "matches": 617,
-          "hit_rate": 0.703
+          "matches": 619,
+          "hit_rate": 0.704
         },
         {
           "band": "75%-100%",
-          "matches": 492,
-          "hit_rate": 0.827
+          "matches": 493,
+          "hit_rate": 0.828
         }
       ],
       "backtest": {
@@ -115,24 +115,24 @@
           "model": -0.015,
           "bookmaker": 1.163
         },
-        "log_loss": 0.9634,
-        "accuracy": 0.5351
+        "log_loss": 0.9629,
+        "accuracy": 0.5354
       }
     },
     "market_over25": {
-      "test_matches": 4903,
+      "test_matches": 4922,
       "scores": {
         "model": {
           "log_loss": 0.6736,
-          "accuracy": 0.568
+          "accuracy": 0.5683
         },
         "bookmaker": {
-          "log_loss": 0.67,
-          "accuracy": 0.5811
+          "log_loss": 0.6701,
+          "accuracy": 0.5807
         },
         "model_plus_odds": {
           "log_loss": 0.6699,
-          "accuracy": 0.5811
+          "accuracy": 0.5807
         }
       },
       "kept": true
@@ -148,8 +148,8 @@
         "accuracy": 0.5749
       },
       "boosting": {
-        "log_loss": 0.9616,
-        "accuracy": 0.5639
+        "log_loss": 0.9597,
+        "accuracy": 0.5713
       }
     },
     "baseline": {
@@ -190,7 +190,7 @@
       "accuracy_without": 0.5875,
       "accuracy_with": 0.5889,
       "log_loss_without": 0.9288,
-      "log_loss_with": 0.9252
+      "log_loss_with": 0.9251
     },
     "market": {
       "test_matches": 816,
