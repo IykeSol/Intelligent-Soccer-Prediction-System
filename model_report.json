@@ -1,5 +1,5 @@
 {
-  "trained_at": "2027-01-02T02:57",
+  "trained_at": "2027-01-02T06:09",
   "data_until": "2027-01-01",
   "league": {
     "matches": 32208,
@@ -11,8 +11,8 @@
         "accuracy": 0.5285
       },
       "boosting": {
-        "log_loss": 0.9799,
-        "accuracy": 0.5249
+        "log_loss": 0.9798,
+        "accuracy": 0.5257
       }
     },
     "bookmaker": {
@@ -148,8 +148,8 @@
         "accuracy": 0.5749
       },
       "boosting": {
-        "log_loss": 0.9608,
-        "accuracy": 0.5713
+        "log_loss": 0.9624,
+        "accuracy": 0.5688
       }
     },
     "baseline": {
